@@ -2,14 +2,21 @@ import { useEffect, useRef, useState } from 'react'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import {
   AmbientLight,
+  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   DirectionalLight,
   DoubleSide,
+  EdgesGeometry,
+  Group,
+  LineBasicMaterial,
+  LineSegments,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
+  SphereGeometry,
   Vector3,
   WebGLRenderer,
 } from 'three'
@@ -94,6 +101,82 @@ function formatChecks(previews: readonly { executor: string; check: string }[]):
   return previews.length === 0
     ? '无额外校验'
     : previews.map((preview) => `${preview.executor}/${preview.check}`).join('、')
+}
+
+interface DrcPoint {
+  x: number
+  y: number
+  code?: string
+}
+
+interface InterferenceRegion {
+  a?: string
+  b?: string
+  min: [number, number, number]
+  max: [number, number, number]
+}
+
+interface SceneAnnotations {
+  drcPoints: DrcPoint[]
+  regions: InterferenceRegion[]
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isVec3(value: unknown): value is [number, number, number] {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every((item) => typeof item === 'number' && Number.isFinite(item))
+  )
+}
+
+/**
+ * Collect geometry annotations from persisted gate evidence: DRC item
+ * positions (KiCad millimetres, y flipped to match STEP exports) and exact
+ * BRep interference regions reported by Magni.
+ */
+function collectAnnotations(canvas: CanvasSnapshot): SceneAnnotations {
+  const drcPoints: DrcPoint[] = []
+  const regions: InterferenceRegion[] = []
+
+  for (const report of canvas.gateReports) {
+    for (const check of report.checks) {
+      const details = check.details
+      const rawRegions = details.interferenceRegions
+      if (Array.isArray(rawRegions)) {
+        for (const raw of rawRegions) {
+          if (!isRecord(raw) || !isVec3(raw.min) || !isVec3(raw.max)) continue
+          regions.push({
+            ...(typeof raw.a === 'string' ? { a: raw.a } : {}),
+            ...(typeof raw.b === 'string' ? { b: raw.b } : {}),
+            min: raw.min,
+            max: raw.max,
+          })
+        }
+      }
+      if (check.check !== 'drc') continue
+      const violations = details.violations
+      if (!Array.isArray(violations)) continue
+      for (const violation of violations) {
+        if (!isRecord(violation) || !Array.isArray(violation.items)) continue
+        for (const item of violation.items) {
+          if (!isRecord(item) || !isRecord(item.pos)) continue
+          const { x, y } = item.pos
+          if (typeof x !== 'number' || typeof y !== 'number') continue
+          drcPoints.push({
+            x,
+            y,
+            ...(typeof violation.type === 'string' ? { code: violation.type } : {}),
+          })
+        }
+      }
+    }
+  }
+
+  return { drcPoints: drcPoints.slice(0, 120), regions: regions.slice(0, 24) }
 }
 
 function readRequirement(contract: Record<string, unknown>): Requirement {
@@ -362,6 +445,7 @@ export function HermodCanvas(
             ),
           )
           .map(([kind]) => kind)
+  const annotations = canvas === undefined ? undefined : collectAnnotations(canvas)
 
   return (
     <div className="hermod-canvas">
@@ -450,6 +534,7 @@ export function HermodCanvas(
               focus={focusCheck}
               highlightKinds={highlightKinds}
               mesh={meshOutcome}
+              annotations={annotations}
               meshBusy={meshBusy}
               meshError={meshError}
               onLoadMesh={() => void loadMesh()}
@@ -697,6 +782,7 @@ function ExecutorBoard({
   focus,
   highlightKinds,
   mesh,
+  annotations,
   meshBusy,
   meshError,
   onLoadMesh,
@@ -711,6 +797,7 @@ function ExecutorBoard({
   focus: { executor: string; check: string } | undefined
   highlightKinds: readonly string[]
   mesh: CanvasMeshOutcome | undefined
+  annotations: SceneAnnotations | undefined
   meshBusy: boolean
   meshError: string | undefined
   onLoadMesh: () => void
@@ -760,6 +847,7 @@ function ExecutorBoard({
       {stage.id === 'mechanical' ? (
         <GeometryView
           mesh={mesh}
+          annotations={annotations}
           busy={meshBusy}
           error={meshError}
           onLoad={onLoadMesh}
@@ -861,7 +949,11 @@ function ExecutorBoard({
  * locked-down GPUs). Projects triangles with a painter's algorithm so the
  * real STEP mesh still renders instead of failing to a blank panel.
  */
-function renderFallbackMesh(host: HTMLDivElement, mesh: CanvasMeshOutcome): () => void {
+function renderFallbackMesh(
+  host: HTMLDivElement,
+  mesh: CanvasMeshOutcome,
+  annotations: SceneAnnotations | undefined,
+): () => void {
   const canvasElement = document.createElement('canvas')
   canvasElement.className = 'hermod-geometry-canvas'
   host.appendChild(canvasElement)
@@ -895,6 +987,21 @@ function renderFallbackMesh(host: HTMLDivElement, mesh: CanvasMeshOutcome): () =
   let zoom = 1
 
   const triangleLimit = Math.min(mesh.triangleCount, 20_000)
+  const partRgb: [number, number, number][] = [
+    [106, 166, 255],
+    [245, 165, 36],
+    [47, 191, 113],
+    [192, 132, 252],
+    [255, 122, 122],
+    [34, 211, 238],
+  ]
+  const trianglePart = new Array<number>(mesh.triangleCount).fill(-1)
+  mesh.parts.forEach((part, partIndex) => {
+    const start = Math.floor(part.indexOffset / 3)
+    const end = Math.min(mesh.triangleCount, start + part.triangleCount)
+    for (let index = start; index < end; index += 1) trianglePart[index] = partIndex
+  })
+
   const draw = (): void => {
     context.clearRect(0, 0, width, height)
     const base = (Math.min(width, height) * 0.8 * zoom) / extent
@@ -903,13 +1010,28 @@ function renderFallbackMesh(host: HTMLDivElement, mesh: CanvasMeshOutcome): () =
     const cosX = Math.cos(rotationX)
     const sinX = Math.sin(rotationX)
     const vertices = mesh.vertices
-    const faces: { depth: number; path: [number, number][]; shade: number }[] = []
+    const project = (x: number, y: number, z: number): [number, number, number] => {
+      const x1 = x * cosY + z * sinY
+      const z1 = -x * sinY + z * cosY
+      const y2 = y * cosX - z1 * sinX
+      const z2 = y * sinX + z1 * cosX
+      const perspective = 1 / (1 + z2 / (extent * 4))
+      return [
+        width / 2 + x1 * base * perspective,
+        height / 2 - y2 * base * perspective,
+        z2,
+      ]
+    }
+    const faces: {
+      depth: number
+      path: [number, number][]
+      shade: number
+      rgb: [number, number, number]
+    }[] = []
 
     for (let index = 0; index < triangleLimit; index += 1) {
       const path: [number, number][] = []
       let depth = 0
-      let normalZ = 0
-      let normalY = 0
       const rotated: [number, number, number][] = []
       for (let corner = 0; corner < 3; corner += 1) {
         const vertexIndex = mesh.indices[index * 3 + corner] ?? 0
@@ -921,8 +1043,8 @@ function renderFallbackMesh(host: HTMLDivElement, mesh: CanvasMeshOutcome): () =
         const y2 = y * cosX - z1 * sinX
         const z2 = y * sinX + z1 * cosX
         rotated.push([x1, y2, z2])
-        const perspective = 1 / (1 + z2 / (extent * 4))
-        path.push([width / 2 + x1 * base * perspective, height / 2 - y2 * base * perspective])
+        const projected = project(x, y, z)
+        path.push([projected[0], projected[1]])
         depth += z2
       }
       const [ax, ay, az] = rotated[0] ?? [0, 0, 0]
@@ -936,25 +1058,77 @@ function renderFallbackMesh(host: HTMLDivElement, mesh: CanvasMeshOutcome): () =
       const vz = cz - az
       const nx = uy * vz - uz * vy
       const ny = uz * vx - ux * vz
-      normalZ = nx * 0 + ny * 0 + (ux * vy - uy * vx)
-      normalY = ny
-      const length = Math.hypot(nx, ny, normalZ) || 1
-      const light = Math.abs(ny / length) * 0.65 + Math.abs(normalZ / length) * 0.35
-      faces.push({ depth: depth / 3, path, shade: light })
+      const nz = ux * vy - uy * vx
+      const length = Math.hypot(nx, ny, nz) || 1
+      const light = Math.abs(ny / length) * 0.65 + Math.abs(nz / length) * 0.35
+      const part = trianglePart[index] ?? -1
+      const rgb = part >= 0 ? partRgb[part % partRgb.length] ?? partRgb[0]! : partRgb[0]!
+      faces.push({ depth: depth / 3, path, shade: light, rgb })
     }
 
     faces.sort((left, right) => right.depth - left.depth)
     for (const face of faces) {
       const intensity = 0.35 + 0.65 * face.shade
-      context.fillStyle = `rgb(${Math.round(106 * intensity)}, ${Math.round(
-        166 * intensity,
-      )}, ${Math.round(255 * intensity)})`
+      context.fillStyle = `rgb(${Math.round(face.rgb[0] * intensity)}, ${Math.round(
+        face.rgb[1] * intensity,
+      )}, ${Math.round(face.rgb[2] * intensity)})`
       context.beginPath()
       face.path.forEach(([x, y], index) => {
         if (index === 0) context.moveTo(x, y)
         else context.lineTo(x, y)
       })
       context.closePath()
+      context.fill()
+    }
+
+    // Interference regions: red wireframe boxes from Magni.
+    const corners = (region: InterferenceRegion): [number, number, number][] => {
+      const result: [number, number, number][] = []
+      for (const x of [region.min[0], region.max[0]]) {
+        for (const y of [region.min[1], region.max[1]]) {
+          for (const z of [region.min[2], region.max[2]]) {
+            const projected = project(
+              x - (center[0] ?? 0),
+              y - (center[1] ?? 0),
+              z - (center[2] ?? 0),
+            )
+            result.push(projected)
+          }
+        }
+      }
+      return result
+    }
+    const edges: [number, number][] = [
+      [0, 1], [1, 3], [3, 2], [2, 0],
+      [4, 5], [5, 7], [7, 6], [6, 4],
+      [0, 4], [1, 5], [2, 6], [3, 7],
+    ]
+    context.strokeStyle = 'rgba(255, 77, 79, 0.9)'
+    context.lineWidth = 1.2
+    for (const region of annotations?.regions ?? []) {
+      const projected = corners(region)
+      context.beginPath()
+      for (const [from, to] of edges) {
+        const start = projected[from]
+        const end = projected[to]
+        if (start === undefined || end === undefined) continue
+        context.moveTo(start[0], start[1])
+        context.lineTo(end[0], end[1])
+      }
+      context.stroke()
+    }
+
+    // DRC item positions: red markers on the top surface.
+    const top = max[2] ?? 0
+    context.fillStyle = 'rgba(255, 59, 48, 0.95)'
+    for (const point of annotations?.drcPoints ?? []) {
+      const projected = project(
+        point.x - (center[0] ?? 0),
+        -point.y - (center[1] ?? 0),
+        top - (center[2] ?? 0),
+      )
+      context.beginPath()
+      context.arc(projected[0], projected[1], 3.2, 0, Math.PI * 2)
       context.fill()
     }
   }
@@ -1009,11 +1183,13 @@ function renderFallbackMesh(host: HTMLDivElement, mesh: CanvasMeshOutcome): () =
 
 function GeometryView({
   mesh,
+  annotations,
   busy,
   error,
   onLoad,
 }: {
   mesh: CanvasMeshOutcome | undefined
+  annotations: SceneAnnotations | undefined
   busy: boolean
   error: string | undefined
   onLoad: () => void
@@ -1027,13 +1203,13 @@ function GeometryView({
     const probe = document.createElement('canvas')
     const supported =
       probe.getContext('webgl2') !== null || probe.getContext('webgl') !== null
-    if (!supported) return renderFallbackMesh(host, mesh)
+    if (!supported) return renderFallbackMesh(host, mesh, annotations)
 
     let renderer: WebGLRenderer
     try {
       renderer = new WebGLRenderer({ antialias: true, alpha: true })
     } catch {
-      return renderFallbackMesh(host, mesh)
+      return renderFallbackMesh(host, mesh, annotations)
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     const width = host.clientWidth > 0 ? host.clientWidth : 520
@@ -1045,32 +1221,101 @@ function GeometryView({
     const scene = new Scene()
     const camera = new PerspectiveCamera(45, width / height, 0.001, 1_000_000)
 
-    const geometry = new BufferGeometry()
-    geometry.setAttribute('position', new BufferAttribute(new Float32Array(mesh.vertices), 3))
-    const vertexCount = mesh.vertices.length / 3
-    geometry.setIndex(
-      new BufferAttribute(
-        vertexCount > 65_535 ? new Uint32Array(mesh.indices) : new Uint16Array(mesh.indices),
-        1,
-      ),
-    )
-    geometry.computeVertexNormals()
-
-    const material = new MeshStandardMaterial({
-      color: 0x6aa6ff,
-      metalness: 0.15,
-      roughness: 0.55,
-      side: DoubleSide,
-    })
-    const model = new Mesh(geometry, material)
-
     const min = new Vector3(...mesh.bounds.min)
     const max = new Vector3(...mesh.bounds.max)
     const size = max.clone().sub(min)
     const center = min.clone().add(max).multiplyScalar(0.5)
     const extent = Math.max(size.length(), 1)
-    model.position.set(-center.x, -center.y, -center.z)
-    scene.add(model)
+    const vertexCount = mesh.vertices.length / 3
+    const group = new Group()
+    scene.add(group)
+    const disposables: { dispose: () => void }[] = []
+
+    const makeIndex = (slice: number[]): BufferAttribute =>
+      new BufferAttribute(
+        vertexCount > 65_535 ? new Uint32Array(slice) : new Uint16Array(slice),
+        1,
+      )
+
+    const palette = [0x6aa6ff, 0xf5a524, 0x2fbf71, 0xc084fc, 0xff7a7a, 0x22d3ee]
+    if (mesh.parts.length > 0) {
+      mesh.parts.forEach((part, index) => {
+        const partGeometry = new BufferGeometry()
+        partGeometry.setAttribute(
+          'position',
+          new BufferAttribute(new Float32Array(mesh.vertices), 3),
+        )
+        partGeometry.setIndex(
+          makeIndex(mesh.indices.slice(part.indexOffset, part.indexOffset + part.indexCount)),
+        )
+        partGeometry.computeVertexNormals()
+        partGeometry.translate(-center.x, -center.y, -center.z)
+        const partMaterial = new MeshStandardMaterial({
+          color: palette[index % palette.length] ?? 0x6aa6ff,
+          metalness: 0.15,
+          roughness: 0.55,
+          side: DoubleSide,
+        })
+        group.add(new Mesh(partGeometry, partMaterial))
+        disposables.push(partGeometry, partMaterial)
+      })
+    } else {
+      const geometry = new BufferGeometry()
+      geometry.setAttribute('position', new BufferAttribute(new Float32Array(mesh.vertices), 3))
+      geometry.setIndex(makeIndex(mesh.indices))
+      geometry.computeVertexNormals()
+      geometry.translate(-center.x, -center.y, -center.z)
+      const material = new MeshStandardMaterial({
+        color: 0x6aa6ff,
+        metalness: 0.15,
+        roughness: 0.55,
+        side: DoubleSide,
+      })
+      group.add(new Mesh(geometry, material))
+      disposables.push(geometry, material)
+    }
+
+    for (const region of annotations?.regions ?? []) {
+      const boxSize: [number, number, number] = [
+        region.max[0] - region.min[0],
+        region.max[1] - region.min[1],
+        region.max[2] - region.min[2],
+      ]
+      const boxGeometry = new BoxGeometry(...boxSize)
+      const boxMaterial = new MeshBasicMaterial({
+        color: 0xff4d4f,
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+      })
+      const boxMesh = new Mesh(boxGeometry, boxMaterial)
+      boxMesh.position.set(
+        (region.min[0] + region.max[0]) / 2 - center.x,
+        (region.min[1] + region.max[1]) / 2 - center.y,
+        (region.min[2] + region.max[2]) / 2 - center.z,
+      )
+      group.add(boxMesh)
+      const edgeGeometry = new EdgesGeometry(boxGeometry)
+      const edgeMaterial = new LineBasicMaterial({ color: 0xff6b6b })
+      const edges = new LineSegments(edgeGeometry, edgeMaterial)
+      edges.position.copy(boxMesh.position)
+      group.add(edges)
+      disposables.push(boxGeometry, boxMaterial, edgeGeometry, edgeMaterial)
+    }
+
+    const markerRadius = Math.max(extent * 0.012, 0.02)
+    for (const point of annotations?.drcPoints ?? []) {
+      const markerGeometry = new SphereGeometry(markerRadius, 12, 8)
+      const markerMaterial = new MeshBasicMaterial({ color: 0xff3b30 })
+      const marker = new Mesh(markerGeometry, markerMaterial)
+      marker.position.set(
+        point.x - center.x,
+        -point.y - center.y,
+        max.z - center.z + markerRadius,
+      )
+      group.add(marker)
+      disposables.push(markerGeometry, markerMaterial)
+    }
 
     scene.add(new AmbientLight(0xffffff, 1.1))
     const key = new DirectionalLight(0xffffff, 2.2)
@@ -1100,8 +1345,8 @@ function GeometryView({
     }
     const onPointerMove = (event: PointerEvent): void => {
       if (!dragging) return
-      model.rotation.y += (event.clientX - lastX) * 0.01
-      model.rotation.x += (event.clientY - lastY) * 0.01
+      group.rotation.y += (event.clientX - lastX) * 0.01
+      group.rotation.x += (event.clientY - lastY) * 0.01
       lastX = event.clientX
       lastY = event.clientY
       render()
@@ -1142,12 +1387,11 @@ function GeometryView({
       canvasElement.removeEventListener('pointerup', onPointerUp)
       canvasElement.removeEventListener('pointercancel', onPointerUp)
       canvasElement.removeEventListener('wheel', onWheel)
-      geometry.dispose()
-      material.dispose()
+      for (const disposable of disposables) disposable.dispose()
       renderer.dispose()
       canvasElement.remove()
     }
-  }, [mesh])
+  }, [mesh, annotations])
 
   const size = mesh === undefined ? undefined : mesh.bounds.max.map((value, index) => value - (mesh.bounds.min[index] ?? 0))
 
@@ -1174,6 +1418,10 @@ function GeometryView({
           <div className="hermod-geometry-host" ref={hostRef} />
           <dl className="hermod-geometry-stats">
             <div>
+              <dt>部件</dt>
+              <dd>{mesh.parts.length === 0 ? 1 : mesh.parts.length}</dd>
+            </div>
+            <div>
               <dt>三角面</dt>
               <dd>{mesh.triangleCount}</dd>
             </div>
@@ -1194,6 +1442,12 @@ function GeometryView({
               <dd>{mesh.libraryVersion}</dd>
             </div>
           </dl>
+          {(annotations?.regions.length ?? 0) + (annotations?.drcPoints.length ?? 0) === 0 ? null : (
+            <p className="hermod-evidence">
+              标注：{annotations?.regions.length ?? 0} 个干涉区域（红色框）、
+              {annotations?.drcPoints.length ?? 0} 个 DRC 位置（红点）。
+            </p>
+          )}
           {mesh.truncatedTriangles > 0 ? (
             <p className="hermod-evidence">
               为控制载荷，已裁剪 {mesh.truncatedTriangles} 个三角面。

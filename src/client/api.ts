@@ -139,15 +139,27 @@ export interface CanvasGateOutcome {
   report: GateReport
 }
 
+/** One component inside a merged assembly mesh. */
+export interface CanvasMeshPart {
+  id: string
+  vertexOffset: number
+  indexOffset: number
+  indexCount: number
+  triangleCount: number
+  vertexCount: number
+  bounds: { min: [number, number, number]; max: [number, number, number] }
+}
+
 /** Tessellated STEP geometry returned for real-geometry rendering. */
 export interface CanvasMeshOutcome {
-  stepPath: string
+  stepPath?: string
   libraryVersion: string
   vertexCount: number
   triangleCount: number
   truncatedTriangles: number
   tolerance: number
   bounds: { min: [number, number, number]; max: [number, number, number] }
+  parts: CanvasMeshPart[]
   vertices: number[]
   indices: number[]
 }
