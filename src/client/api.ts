@@ -139,6 +139,19 @@ export interface CanvasGateOutcome {
   report: GateReport
 }
 
+/** Tessellated STEP geometry returned for real-geometry rendering. */
+export interface CanvasMeshOutcome {
+  stepPath: string
+  libraryVersion: string
+  vertexCount: number
+  triangleCount: number
+  truncatedTriangles: number
+  tolerance: number
+  bounds: { min: [number, number, number]; max: [number, number, number] }
+  vertices: number[]
+  indices: number[]
+}
+
 export interface CanvasSnapshot {
   id: string
   stage: CanvasStage
@@ -209,6 +222,11 @@ export interface CanvasApi {
     contract?: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<CanvasGateOutcome>
+  /** Tessellate the mechanical STEP model for the geometry viewer. */
+  mesh(
+    canvasId: string,
+    options?: { stepPath?: string; tolerance?: number; maxTriangles?: number; signal?: AbortSignal },
+  ): Promise<CanvasMeshOutcome>
   hotspot(
     canvasId: string,
     input: { level: RiskLevel; reason: string; target: RiskHotspot['target'] },
@@ -297,6 +315,26 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
           ...(contract === undefined ? {} : { contract }),
         },
         signal,
+      ),
+    mesh: (
+      canvasId: string,
+      options?: {
+        stepPath?: string
+        tolerance?: number
+        maxTriangles?: number
+        signal?: AbortSignal
+      },
+      signal?: AbortSignal,
+    ) =>
+      call<CanvasMeshOutcome>(
+        'mesh',
+        {
+          canvasId,
+          ...(options?.stepPath === undefined ? {} : { stepPath: options.stepPath }),
+          ...(options?.tolerance === undefined ? {} : { tolerance: options.tolerance }),
+          ...(options?.maxTriangles === undefined ? {} : { maxTriangles: options.maxTriangles }),
+        },
+        signal ?? options?.signal,
       ),
     hotspot: (canvasId, input, expectedRevision, signal) =>
       call(

@@ -1,8 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import {
+  AmbientLight,
+  BufferAttribute,
+  BufferGeometry,
+  DirectionalLight,
+  DoubleSide,
+  Mesh,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
 import type { CanvasPanelInjected } from './api.js'
 import type {
   CanvasGateOutcome,
+  CanvasMeshOutcome,
   CanvasModule,
   CanvasSnapshot,
   CanvasStage,
@@ -135,6 +149,14 @@ export function HermodCanvas(
   const [impacts, setImpacts] = useState<
     Record<string, { executor: string; check: string }[]>
   >({})
+  const [meshOutcome, setMeshOutcome] = useState<CanvasMeshOutcome | undefined>(undefined)
+  const [meshBusy, setMeshBusy] = useState(false)
+  const [meshError, setMeshError] = useState<string | undefined>(undefined)
+
+  useEffect(() => {
+    setMeshOutcome(undefined)
+    setMeshError(undefined)
+  }, [canvas?.id, canvas?.revision])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -293,6 +315,19 @@ export function HermodCanvas(
     }
   }
 
+  const loadMesh = async (): Promise<void> => {
+    if (canvas === undefined || meshBusy) return
+    setMeshBusy(true)
+    setMeshError(undefined)
+    try {
+      setMeshOutcome(await api.mesh(canvas.id))
+    } catch (failure: unknown) {
+      setMeshError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setMeshBusy(false)
+    }
+  }
+
   const submitRevision = (): void => {
     if (canvas === undefined || revision.trim() === '') return
     openRevisionSession(
@@ -414,6 +449,10 @@ export function HermodCanvas(
               busy={gateBusy}
               focus={focusCheck}
               highlightKinds={highlightKinds}
+              mesh={meshOutcome}
+              meshBusy={meshBusy}
+              meshError={meshError}
+              onLoadMesh={() => void loadMesh()}
               onFocus={(check) => void focusEvidence(check)}
               onShowSourcing={() => setStage('sourcing')}
               onRun={(contract) => void runGate(current.id, contract)}
@@ -657,6 +696,10 @@ function ExecutorBoard({
   busy,
   focus,
   highlightKinds,
+  mesh,
+  meshBusy,
+  meshError,
+  onLoadMesh,
   onFocus,
   onShowSourcing,
   onRun,
@@ -667,6 +710,10 @@ function ExecutorBoard({
   busy: boolean
   focus: { executor: string; check: string } | undefined
   highlightKinds: readonly string[]
+  mesh: CanvasMeshOutcome | undefined
+  meshBusy: boolean
+  meshError: string | undefined
+  onLoadMesh: () => void
   onFocus: (check: GateCheck) => void
   onShowSourcing: () => void
   onRun: (contract: Record<string, unknown>) => void
@@ -710,6 +757,14 @@ function ExecutorBoard({
         </ul>
       ) : null}
       <ModuleMap canvas={canvas} highlightKinds={highlightKinds} />
+      {stage.id === 'mechanical' ? (
+        <GeometryView
+          mesh={mesh}
+          busy={meshBusy}
+          error={meshError}
+          onLoad={onLoadMesh}
+        />
+      ) : null}
       {focus === undefined ? null : (
         <div className="hermod-focus" role="status">
           <strong>
@@ -798,6 +853,355 @@ function ExecutorBoard({
         )}
       </section>
     </div>
+  )
+}
+
+/**
+ * Software rasterizer used when WebGL is unavailable (headless browsers,
+ * locked-down GPUs). Projects triangles with a painter's algorithm so the
+ * real STEP mesh still renders instead of failing to a blank panel.
+ */
+function renderFallbackMesh(host: HTMLDivElement, mesh: CanvasMeshOutcome): () => void {
+  const canvasElement = document.createElement('canvas')
+  canvasElement.className = 'hermod-geometry-canvas'
+  host.appendChild(canvasElement)
+  const context = canvasElement.getContext('2d')
+  if (context === null) {
+    canvasElement.remove()
+    return () => undefined
+  }
+
+  const width = host.clientWidth > 0 ? host.clientWidth : 520
+  const height = host.clientHeight > 0 ? host.clientHeight : 320
+  const ratio = Math.min(window.devicePixelRatio, 2)
+  canvasElement.width = width * ratio
+  canvasElement.height = height * ratio
+  context.scale(ratio, ratio)
+
+  const min = mesh.bounds.min
+  const max = mesh.bounds.max
+  const center = [0, 1, 2].map((axis) => ((min[axis] ?? 0) + (max[axis] ?? 0)) / 2)
+  const extent = Math.max(
+    Math.hypot(
+      (max[0] ?? 0) - (min[0] ?? 0),
+      (max[1] ?? 0) - (min[1] ?? 0),
+      (max[2] ?? 0) - (min[2] ?? 0),
+    ),
+    0.001,
+  )
+
+  let rotationX = -0.5
+  let rotationY = 0.7
+  let zoom = 1
+
+  const triangleLimit = Math.min(mesh.triangleCount, 20_000)
+  const draw = (): void => {
+    context.clearRect(0, 0, width, height)
+    const base = (Math.min(width, height) * 0.8 * zoom) / extent
+    const cosY = Math.cos(rotationY)
+    const sinY = Math.sin(rotationY)
+    const cosX = Math.cos(rotationX)
+    const sinX = Math.sin(rotationX)
+    const vertices = mesh.vertices
+    const faces: { depth: number; path: [number, number][]; shade: number }[] = []
+
+    for (let index = 0; index < triangleLimit; index += 1) {
+      const path: [number, number][] = []
+      let depth = 0
+      let normalZ = 0
+      let normalY = 0
+      const rotated: [number, number, number][] = []
+      for (let corner = 0; corner < 3; corner += 1) {
+        const vertexIndex = mesh.indices[index * 3 + corner] ?? 0
+        const x = (vertices[vertexIndex * 3] ?? 0) - (center[0] ?? 0)
+        const y = (vertices[vertexIndex * 3 + 1] ?? 0) - (center[1] ?? 0)
+        const z = (vertices[vertexIndex * 3 + 2] ?? 0) - (center[2] ?? 0)
+        const x1 = x * cosY + z * sinY
+        const z1 = -x * sinY + z * cosY
+        const y2 = y * cosX - z1 * sinX
+        const z2 = y * sinX + z1 * cosX
+        rotated.push([x1, y2, z2])
+        const perspective = 1 / (1 + z2 / (extent * 4))
+        path.push([width / 2 + x1 * base * perspective, height / 2 - y2 * base * perspective])
+        depth += z2
+      }
+      const [ax, ay, az] = rotated[0] ?? [0, 0, 0]
+      const [bx, by, bz] = rotated[1] ?? [0, 0, 0]
+      const [cx, cy, cz] = rotated[2] ?? [0, 0, 0]
+      const ux = bx - ax
+      const uy = by - ay
+      const uz = bz - az
+      const vx = cx - ax
+      const vy = cy - ay
+      const vz = cz - az
+      const nx = uy * vz - uz * vy
+      const ny = uz * vx - ux * vz
+      normalZ = nx * 0 + ny * 0 + (ux * vy - uy * vx)
+      normalY = ny
+      const length = Math.hypot(nx, ny, normalZ) || 1
+      const light = Math.abs(ny / length) * 0.65 + Math.abs(normalZ / length) * 0.35
+      faces.push({ depth: depth / 3, path, shade: light })
+    }
+
+    faces.sort((left, right) => right.depth - left.depth)
+    for (const face of faces) {
+      const intensity = 0.35 + 0.65 * face.shade
+      context.fillStyle = `rgb(${Math.round(106 * intensity)}, ${Math.round(
+        166 * intensity,
+      )}, ${Math.round(255 * intensity)})`
+      context.beginPath()
+      face.path.forEach(([x, y], index) => {
+        if (index === 0) context.moveTo(x, y)
+        else context.lineTo(x, y)
+      })
+      context.closePath()
+      context.fill()
+    }
+  }
+
+  let dragging = false
+  let lastX = 0
+  let lastY = 0
+  const onPointerDown = (event: PointerEvent): void => {
+    dragging = true
+    lastX = event.clientX
+    lastY = event.clientY
+    canvasElement.setPointerCapture(event.pointerId)
+  }
+  const onPointerMove = (event: PointerEvent): void => {
+    if (!dragging) return
+    rotationY += (event.clientX - lastX) * 0.01
+    rotationX += (event.clientY - lastY) * 0.01
+    lastX = event.clientX
+    lastY = event.clientY
+    draw()
+  }
+  const onPointerUp = (event: PointerEvent): void => {
+    dragging = false
+    try {
+      canvasElement.releasePointerCapture(event.pointerId)
+    } catch {
+      // Pointer may already be released by the browser.
+    }
+  }
+  const onWheel = (event: WheelEvent): void => {
+    event.preventDefault()
+    zoom = Math.min(8, Math.max(0.2, zoom * Math.exp(-event.deltaY * 0.001)))
+    draw()
+  }
+
+  canvasElement.addEventListener('pointerdown', onPointerDown)
+  canvasElement.addEventListener('pointermove', onPointerMove)
+  canvasElement.addEventListener('pointerup', onPointerUp)
+  canvasElement.addEventListener('pointercancel', onPointerUp)
+  canvasElement.addEventListener('wheel', onWheel, { passive: false })
+  draw()
+
+  return () => {
+    canvasElement.removeEventListener('pointerdown', onPointerDown)
+    canvasElement.removeEventListener('pointermove', onPointerMove)
+    canvasElement.removeEventListener('pointerup', onPointerUp)
+    canvasElement.removeEventListener('pointercancel', onPointerUp)
+    canvasElement.removeEventListener('wheel', onWheel)
+    canvasElement.remove()
+  }
+}
+
+function GeometryView({
+  mesh,
+  busy,
+  error,
+  onLoad,
+}: {
+  mesh: CanvasMeshOutcome | undefined
+  busy: boolean
+  error: string | undefined
+  onLoad: () => void
+}) {
+  const hostRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (mesh === undefined || host === null) return
+
+    const probe = document.createElement('canvas')
+    const supported =
+      probe.getContext('webgl2') !== null || probe.getContext('webgl') !== null
+    if (!supported) return renderFallbackMesh(host, mesh)
+
+    let renderer: WebGLRenderer
+    try {
+      renderer = new WebGLRenderer({ antialias: true, alpha: true })
+    } catch {
+      return renderFallbackMesh(host, mesh)
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    const width = host.clientWidth > 0 ? host.clientWidth : 520
+    const height = host.clientHeight > 0 ? host.clientHeight : 320
+    renderer.setSize(width, height)
+    renderer.domElement.className = 'hermod-geometry-canvas'
+    host.appendChild(renderer.domElement)
+
+    const scene = new Scene()
+    const camera = new PerspectiveCamera(45, width / height, 0.001, 1_000_000)
+
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(mesh.vertices), 3))
+    const vertexCount = mesh.vertices.length / 3
+    geometry.setIndex(
+      new BufferAttribute(
+        vertexCount > 65_535 ? new Uint32Array(mesh.indices) : new Uint16Array(mesh.indices),
+        1,
+      ),
+    )
+    geometry.computeVertexNormals()
+
+    const material = new MeshStandardMaterial({
+      color: 0x6aa6ff,
+      metalness: 0.15,
+      roughness: 0.55,
+      side: DoubleSide,
+    })
+    const model = new Mesh(geometry, material)
+
+    const min = new Vector3(...mesh.bounds.min)
+    const max = new Vector3(...mesh.bounds.max)
+    const size = max.clone().sub(min)
+    const center = min.clone().add(max).multiplyScalar(0.5)
+    const extent = Math.max(size.length(), 1)
+    model.position.set(-center.x, -center.y, -center.z)
+    scene.add(model)
+
+    scene.add(new AmbientLight(0xffffff, 1.1))
+    const key = new DirectionalLight(0xffffff, 2.2)
+    key.position.set(extent, extent * 1.4, extent)
+    scene.add(key)
+    const fill = new DirectionalLight(0xffffff, 0.8)
+    fill.position.set(-extent, -extent * 0.6, -extent)
+    scene.add(fill)
+
+    camera.position.set(extent * 0.9, extent * 0.65, extent * 1.15)
+    camera.lookAt(0, 0, 0)
+
+    const render = (): void => {
+      renderer.render(scene, camera)
+    }
+    render()
+
+    let dragging = false
+    let lastX = 0
+    let lastY = 0
+    const canvasElement = renderer.domElement
+    const onPointerDown = (event: PointerEvent): void => {
+      dragging = true
+      lastX = event.clientX
+      lastY = event.clientY
+      canvasElement.setPointerCapture(event.pointerId)
+    }
+    const onPointerMove = (event: PointerEvent): void => {
+      if (!dragging) return
+      model.rotation.y += (event.clientX - lastX) * 0.01
+      model.rotation.x += (event.clientY - lastY) * 0.01
+      lastX = event.clientX
+      lastY = event.clientY
+      render()
+    }
+    const onPointerUp = (event: PointerEvent): void => {
+      dragging = false
+      try {
+        canvasElement.releasePointerCapture(event.pointerId)
+      } catch {
+        // Pointer may already be released by the browser.
+      }
+    }
+    const onWheel = (event: WheelEvent): void => {
+      event.preventDefault()
+      camera.position.multiplyScalar(Math.exp(event.deltaY * 0.001))
+      render()
+    }
+    const onResize = (): void => {
+      const nextWidth = host.clientWidth > 0 ? host.clientWidth : width
+      const nextHeight = host.clientHeight > 0 ? host.clientHeight : height
+      renderer.setSize(nextWidth, nextHeight)
+      camera.aspect = nextWidth / nextHeight
+      camera.updateProjectionMatrix()
+      render()
+    }
+
+    canvasElement.addEventListener('pointerdown', onPointerDown)
+    canvasElement.addEventListener('pointermove', onPointerMove)
+    canvasElement.addEventListener('pointerup', onPointerUp)
+    canvasElement.addEventListener('pointercancel', onPointerUp)
+    canvasElement.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('resize', onResize)
+
+    return () => {
+      window.removeEventListener('resize', onResize)
+      canvasElement.removeEventListener('pointerdown', onPointerDown)
+      canvasElement.removeEventListener('pointermove', onPointerMove)
+      canvasElement.removeEventListener('pointerup', onPointerUp)
+      canvasElement.removeEventListener('pointercancel', onPointerUp)
+      canvasElement.removeEventListener('wheel', onWheel)
+      geometry.dispose()
+      material.dispose()
+      renderer.dispose()
+      canvasElement.remove()
+    }
+  }, [mesh])
+
+  const size = mesh === undefined ? undefined : mesh.bounds.max.map((value, index) => value - (mesh.bounds.min[index] ?? 0))
+
+  return (
+    <section className="hermod-geometry" aria-label="真实几何">
+      <header>
+        <h3>真实几何（STEP）</h3>
+        <button
+          type="button"
+          className="hermod-button"
+          disabled={busy}
+          onClick={onLoad}
+        >
+          {busy ? '正在细分…' : mesh === undefined ? '加载 STEP 几何' : '重新加载'}
+        </button>
+      </header>
+      {error === undefined ? null : <p className="hermod-form-error">{error}</p>}
+      {mesh === undefined ? (
+        <p className="hermod-evidence">
+          将 `stepPath` 写入契约后加载；Magni 通过 CadQuery/OCP 细分真实 BRep 几何。
+        </p>
+      ) : (
+        <>
+          <div className="hermod-geometry-host" ref={hostRef} />
+          <dl className="hermod-geometry-stats">
+            <div>
+              <dt>三角面</dt>
+              <dd>{mesh.triangleCount}</dd>
+            </div>
+            <div>
+              <dt>顶点</dt>
+              <dd>{mesh.vertexCount}</dd>
+            </div>
+            <div>
+              <dt>尺寸 mm</dt>
+              <dd>{size?.map((value) => value.toFixed(1)).join(' × ')}</dd>
+            </div>
+            <div>
+              <dt>容差</dt>
+              <dd>{mesh.tolerance} mm</dd>
+            </div>
+            <div>
+              <dt>库版本</dt>
+              <dd>{mesh.libraryVersion}</dd>
+            </div>
+          </dl>
+          {mesh.truncatedTriangles > 0 ? (
+            <p className="hermod-evidence">
+              为控制载荷，已裁剪 {mesh.truncatedTriangles} 个三角面。
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
   )
 }
 

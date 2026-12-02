@@ -351,13 +351,78 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, #f5a524 28%, transparent);
 }
 
+.hermod-geometry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+  background: color-mix(in srgb, CanvasText 2%, transparent);
+}
+
+.hermod-geometry > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hermod-geometry h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hermod-geometry-host {
+  position: relative;
+  height: 320px;
+  border-radius: 10px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 30% 20%, color-mix(in srgb, #4f7cff 16%, transparent), transparent 55%),
+    color-mix(in srgb, Canvas 82%, #000 18%);
+  cursor: grab;
+  touch-action: none;
+}
+
+.hermod-geometry-host:active {
+  cursor: grabbing;
+}
+
+.hermod-geometry-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hermod-geometry-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  font-size: 10.5px;
+}
+
+.hermod-geometry-stats > div {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+}
+
+.hermod-geometry-stats dt {
+  color: color-mix(in srgb, CanvasText 54%, transparent);
+}
+
+.hermod-geometry-stats dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .hermod-module-map {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.hermod-module-map > header {
+}.hermod-module-map > header {
   display: flex;
   align-items: center;
   justify-content: space-between;

@@ -50,6 +50,7 @@
     "@types/node": "^22.20.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/three": "0.187.0",
     "esbuild": "^0.28.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -59,5 +60,8 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Hermod-Engine/dsh-hermod-canvas.git"
+  },
+  "dependencies": {
+    "three": "0.187.0"
   }
 }

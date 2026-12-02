@@ -2,7 +2,7 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（P3：证据联动）
+## 当前状态（P4：真实几何渲染）
 
 已实现：
 
@@ -15,9 +15,8 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 - 「修改提案」输入框：把自然语言请求交给 Agent（预填到新会话的 Composer），由 `hermod_revise_proposal` 应用结构化 patch；
 - 「刷新画布」重新读取 Heimdall 的权威状态；
 - 电子/机械/跨域/调试阶段画布：可编辑契约 JSON、运行真实门禁（`canvas.gate`），并按阶段展示持久化的 Thor/Magni 证据卡（PASS/FAIL、库版本、错误码、证据明细）；
-- 证据联动（P3）：点击证据卡的「关联模块」会按 `canvas.impact` 的检查名映射高亮模块图、选型芯片与已放置槽位，并可一键跳到选型画布查看。
-
-尚未接入：原理图/PCB/装配体的真实几何可视化。
+- 证据联动（P3）：点击证据卡的「关联模块」会按 `canvas.impact` 的检查名映射高亮模块图、选型芯片与已放置槽位，并可一键跳到选型画布查看；
+- 真实几何（P4）：机械阶段按契约 `stepPath` 调用 `canvas.mesh`，由 Magni 细分 STEP 的 BRep 三角网格；支持 WebGL（three.js）与 Canvas2D 软件光栅回退，可旋转/缩放并显示三角面、顶点、尺寸、容差与库版本。
 
 ## 数据通道
 
@@ -76,5 +75,5 @@ npx @deepseek-ai/dsh@0.2.2-rc.5 --patch /tmp/hermod-canvas.cordis.yml --profile 
 
 ## 后续
 
-1. P4：原理图/PCB/装配体几何的图形化视图与证据定位。
+1. P5：PCB/装配体多部件 mesh 合并与证据定位（DRC 点、干涉区域高亮）。
 2. 客户端组件测试接入 DSH 的 client test runtime。
