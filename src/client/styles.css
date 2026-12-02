@@ -403,6 +403,29 @@
   font-size: 10.5px;
 }
 
+.hermod-annotation-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hermod-annotation-list button {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  background: color-mix(in srgb, CanvasText 4%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.hermod-annotation-list button[data-active] {
+  border-color: color-mix(in srgb, #f5a524 64%, transparent);
+  background: color-mix(in srgb, #f5a524 18%, transparent);
+  color: color-mix(in srgb, #f5a524 92%, CanvasText 8%);
+}
+
 .hermod-geometry-stats > div {
   display: flex;
   gap: 5px;

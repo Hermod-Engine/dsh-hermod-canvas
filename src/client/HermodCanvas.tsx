@@ -112,6 +112,7 @@ interface DrcPoint {
 interface InterferenceRegion {
   a?: string
   b?: string
+  volume?: number
   min: [number, number, number]
   max: [number, number, number]
 }
@@ -120,6 +121,11 @@ interface SceneAnnotations {
   drcPoints: DrcPoint[]
   regions: InterferenceRegion[]
 }
+
+type GeometryFocus =
+  | { kind: 'region'; index: number }
+  | { kind: 'drc'; index: number }
+  | undefined
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -152,6 +158,7 @@ function collectAnnotations(canvas: CanvasSnapshot): SceneAnnotations {
           regions.push({
             ...(typeof raw.a === 'string' ? { a: raw.a } : {}),
             ...(typeof raw.b === 'string' ? { b: raw.b } : {}),
+            ...(typeof raw.volume === 'number' ? { volume: raw.volume } : {}),
             min: raw.min,
             max: raw.max,
           })
@@ -177,6 +184,20 @@ function collectAnnotations(canvas: CanvasSnapshot): SceneAnnotations {
   }
 
   return { drcPoints: drcPoints.slice(0, 120), regions: regions.slice(0, 24) }
+}
+
+/** How many geometry annotations one evidence check can locate. */
+function annotationCount(check: GateCheck): number {
+  let count = 0
+  if (Array.isArray(check.details.interferenceRegions)) {
+    count += check.details.interferenceRegions.length
+  }
+  if (check.check === 'drc' && Array.isArray(check.details.violations)) {
+    for (const violation of check.details.violations) {
+      if (isRecord(violation) && Array.isArray(violation.items)) count += violation.items.length
+    }
+  }
+  return count
 }
 
 function readRequirement(contract: Record<string, unknown>): Requirement {
@@ -235,10 +256,12 @@ export function HermodCanvas(
   const [meshOutcome, setMeshOutcome] = useState<CanvasMeshOutcome | undefined>(undefined)
   const [meshBusy, setMeshBusy] = useState(false)
   const [meshError, setMeshError] = useState<string | undefined>(undefined)
+  const [geometryFocus, setGeometryFocus] = useState<GeometryFocus>(undefined)
 
   useEffect(() => {
     setMeshOutcome(undefined)
     setMeshError(undefined)
+    setGeometryFocus(undefined)
   }, [canvas?.id, canvas?.revision])
 
   useEffect(() => {
@@ -411,6 +434,50 @@ export function HermodCanvas(
     }
   }
 
+  const locateFromEvidence = (check: GateCheck): void => {
+    if (canvas === undefined) return
+    const scene = collectAnnotations(canvas)
+    const regions = check.details.interferenceRegions
+    if (Array.isArray(regions) && regions.length > 0) {
+      const target = regions[0]
+      if (isRecord(target) && isVec3(target.min) && isVec3(target.max)) {
+        const min = target.min
+        const max = target.max
+        const index = scene.regions.findIndex(
+          (region) =>
+            region.min[0] === min[0] &&
+            region.min[1] === min[1] &&
+            region.min[2] === min[2] &&
+            region.max[0] === max[0] &&
+            region.max[1] === max[1] &&
+            region.max[2] === max[2],
+        )
+        if (index >= 0) {
+          setGeometryFocus({ kind: 'region', index })
+          setStage('mechanical')
+          return
+        }
+      }
+    }
+    if (check.check !== 'drc') return
+    const violations = check.details.violations
+    if (!Array.isArray(violations)) return
+    for (const violation of violations) {
+      if (!isRecord(violation) || !Array.isArray(violation.items)) continue
+      for (const item of violation.items) {
+        if (!isRecord(item) || !isRecord(item.pos)) continue
+        const { x, y } = item.pos
+        if (typeof x !== 'number' || typeof y !== 'number') continue
+        const index = scene.drcPoints.findIndex((point) => point.x === x && point.y === y)
+        if (index >= 0) {
+          setGeometryFocus({ kind: 'drc', index })
+          setStage('mechanical')
+          return
+        }
+      }
+    }
+  }
+
   const submitRevision = (): void => {
     if (canvas === undefined || revision.trim() === '') return
     openRevisionSession(
@@ -535,6 +602,9 @@ export function HermodCanvas(
               highlightKinds={highlightKinds}
               mesh={meshOutcome}
               annotations={annotations}
+              geometryFocus={geometryFocus}
+              onFocusGeometry={setGeometryFocus}
+              onLocateEvidence={locateFromEvidence}
               meshBusy={meshBusy}
               meshError={meshError}
               onLoadMesh={() => void loadMesh()}
@@ -783,6 +853,9 @@ function ExecutorBoard({
   highlightKinds,
   mesh,
   annotations,
+  geometryFocus,
+  onFocusGeometry,
+  onLocateEvidence,
   meshBusy,
   meshError,
   onLoadMesh,
@@ -798,6 +871,9 @@ function ExecutorBoard({
   highlightKinds: readonly string[]
   mesh: CanvasMeshOutcome | undefined
   annotations: SceneAnnotations | undefined
+  geometryFocus: GeometryFocus
+  onFocusGeometry: (focus: GeometryFocus) => void
+  onLocateEvidence: (check: GateCheck) => void
   meshBusy: boolean
   meshError: string | undefined
   onLoadMesh: () => void
@@ -848,6 +924,8 @@ function ExecutorBoard({
         <GeometryView
           mesh={mesh}
           annotations={annotations}
+          focus={geometryFocus}
+          onFocus={onFocusGeometry}
           busy={meshBusy}
           error={meshError}
           onLoad={onLoadMesh}
@@ -920,6 +998,8 @@ function ExecutorBoard({
                       focus.executor === check.executor &&
                       focus.check === check.check
                     }
+                    canLocate={annotationCount(check) > 0}
+                    onLocate={onLocateEvidence}
                     onFocus={onFocus}
                   />
                 ))
@@ -953,6 +1033,7 @@ function renderFallbackMesh(
   host: HTMLDivElement,
   mesh: CanvasMeshOutcome,
   annotations: SceneAnnotations | undefined,
+  focus: GeometryFocus,
 ): () => void {
   const canvasElement = document.createElement('canvas')
   canvasElement.className = 'hermod-geometry-canvas'
@@ -982,6 +1063,33 @@ function renderFallbackMesh(
     0.001,
   )
 
+  const focusedRegion =
+    focus?.kind === 'region' ? annotations?.regions[focus.index] : undefined
+  const focusedPoint = focus?.kind === 'drc' ? annotations?.drcPoints[focus.index] : undefined
+  const focusCenter: [number, number, number] | undefined =
+    focusedRegion !== undefined
+      ? [
+          (focusedRegion.min[0] + focusedRegion.max[0]) / 2,
+          (focusedRegion.min[1] + focusedRegion.max[1]) / 2,
+          (focusedRegion.min[2] + focusedRegion.max[2]) / 2,
+        ]
+      : focusedPoint !== undefined
+        ? [focusedPoint.x, -focusedPoint.y, max[2] ?? 0]
+        : undefined
+  const focusExtent =
+    focusedRegion !== undefined
+      ? Math.max(
+          Math.hypot(
+            focusedRegion.max[0] - focusedRegion.min[0],
+            focusedRegion.max[1] - focusedRegion.min[1],
+            focusedRegion.max[2] - focusedRegion.min[2],
+          ),
+          extent * 0.08,
+        )
+      : focusedPoint !== undefined
+        ? extent * 0.35
+        : undefined
+
   let rotationX = -0.5
   let rotationY = 0.7
   let zoom = 1
@@ -1004,7 +1112,8 @@ function renderFallbackMesh(
 
   const draw = (): void => {
     context.clearRect(0, 0, width, height)
-    const base = (Math.min(width, height) * 0.8 * zoom) / extent
+    const base = (Math.min(width, height) * 0.8 * zoom) / (focusExtent ?? extent)
+    const origin = focusCenter ?? center
     const cosY = Math.cos(rotationY)
     const sinY = Math.sin(rotationY)
     const cosX = Math.cos(rotationX)
@@ -1035,9 +1144,9 @@ function renderFallbackMesh(
       const rotated: [number, number, number][] = []
       for (let corner = 0; corner < 3; corner += 1) {
         const vertexIndex = mesh.indices[index * 3 + corner] ?? 0
-        const x = (vertices[vertexIndex * 3] ?? 0) - (center[0] ?? 0)
-        const y = (vertices[vertexIndex * 3 + 1] ?? 0) - (center[1] ?? 0)
-        const z = (vertices[vertexIndex * 3 + 2] ?? 0) - (center[2] ?? 0)
+        const x = (vertices[vertexIndex * 3] ?? 0) - (origin[0] ?? 0)
+        const y = (vertices[vertexIndex * 3 + 1] ?? 0) - (origin[1] ?? 0)
+        const z = (vertices[vertexIndex * 3 + 2] ?? 0) - (origin[2] ?? 0)
         const x1 = x * cosY + z * sinY
         const z1 = -x * sinY + z * cosY
         const y2 = y * cosX - z1 * sinX
@@ -1088,9 +1197,9 @@ function renderFallbackMesh(
         for (const y of [region.min[1], region.max[1]]) {
           for (const z of [region.min[2], region.max[2]]) {
             const projected = project(
-              x - (center[0] ?? 0),
-              y - (center[1] ?? 0),
-              z - (center[2] ?? 0),
+              x - (origin[0] ?? 0),
+              y - (origin[1] ?? 0),
+              z - (origin[2] ?? 0),
             )
             result.push(projected)
           }
@@ -1103,10 +1212,12 @@ function renderFallbackMesh(
       [4, 5], [5, 7], [7, 6], [6, 4],
       [0, 4], [1, 5], [2, 6], [3, 7],
     ]
-    context.strokeStyle = 'rgba(255, 77, 79, 0.9)'
     context.lineWidth = 1.2
-    for (const region of annotations?.regions ?? []) {
+    ;(annotations?.regions ?? []).forEach((region, regionIndex) => {
+      const focused = focus?.kind === 'region' && focus.index === regionIndex
       const projected = corners(region)
+      context.strokeStyle = focused ? 'rgba(255, 212, 0, 1)' : 'rgba(255, 77, 79, 0.9)'
+      context.lineWidth = focused ? 2.4 : 1.2
       context.beginPath()
       for (const [from, to] of edges) {
         const start = projected[from]
@@ -1116,21 +1227,22 @@ function renderFallbackMesh(
         context.lineTo(end[0], end[1])
       }
       context.stroke()
-    }
+    })
 
-    // DRC item positions: red markers on the top surface.
+    // DRC item positions: red markers, yellow when focused.
     const top = max[2] ?? 0
-    context.fillStyle = 'rgba(255, 59, 48, 0.95)'
-    for (const point of annotations?.drcPoints ?? []) {
+    ;(annotations?.drcPoints ?? []).forEach((point, pointIndex) => {
+      const focused = focus?.kind === 'drc' && focus.index === pointIndex
       const projected = project(
-        point.x - (center[0] ?? 0),
-        -point.y - (center[1] ?? 0),
-        top - (center[2] ?? 0),
+        point.x - (origin[0] ?? 0),
+        -point.y - (origin[1] ?? 0),
+        top - (origin[2] ?? 0),
       )
+      context.fillStyle = focused ? 'rgba(255, 212, 0, 1)' : 'rgba(255, 59, 48, 0.95)'
       context.beginPath()
-      context.arc(projected[0], projected[1], 3.2, 0, Math.PI * 2)
+      context.arc(projected[0], projected[1], focused ? 5.5 : 3.2, 0, Math.PI * 2)
       context.fill()
-    }
+    })
   }
 
   let dragging = false
@@ -1184,12 +1296,16 @@ function renderFallbackMesh(
 function GeometryView({
   mesh,
   annotations,
+  focus,
+  onFocus,
   busy,
   error,
   onLoad,
 }: {
   mesh: CanvasMeshOutcome | undefined
   annotations: SceneAnnotations | undefined
+  focus: GeometryFocus
+  onFocus: (focus: GeometryFocus) => void
   busy: boolean
   error: string | undefined
   onLoad: () => void
@@ -1203,13 +1319,13 @@ function GeometryView({
     const probe = document.createElement('canvas')
     const supported =
       probe.getContext('webgl2') !== null || probe.getContext('webgl') !== null
-    if (!supported) return renderFallbackMesh(host, mesh, annotations)
+    if (!supported) return renderFallbackMesh(host, mesh, annotations, focus)
 
     let renderer: WebGLRenderer
     try {
       renderer = new WebGLRenderer({ antialias: true, alpha: true })
     } catch {
-      return renderFallbackMesh(host, mesh, annotations)
+      return renderFallbackMesh(host, mesh, annotations, focus)
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     const width = host.clientWidth > 0 ? host.clientWidth : 520
@@ -1275,7 +1391,8 @@ function GeometryView({
       disposables.push(geometry, material)
     }
 
-    for (const region of annotations?.regions ?? []) {
+    ;(annotations?.regions ?? []).forEach((region, regionIndex) => {
+      const focused = focus?.kind === 'region' && focus.index === regionIndex
       const boxSize: [number, number, number] = [
         region.max[0] - region.min[0],
         region.max[1] - region.min[1],
@@ -1283,9 +1400,9 @@ function GeometryView({
       ]
       const boxGeometry = new BoxGeometry(...boxSize)
       const boxMaterial = new MeshBasicMaterial({
-        color: 0xff4d4f,
+        color: focused ? 0xffd400 : 0xff4d4f,
         transparent: true,
-        opacity: 0.3,
+        opacity: focused ? 0.48 : 0.3,
         depthWrite: false,
       })
       const boxMesh = new Mesh(boxGeometry, boxMaterial)
@@ -1296,17 +1413,21 @@ function GeometryView({
       )
       group.add(boxMesh)
       const edgeGeometry = new EdgesGeometry(boxGeometry)
-      const edgeMaterial = new LineBasicMaterial({ color: 0xff6b6b })
+      const edgeMaterial = new LineBasicMaterial({
+        color: focused ? 0xffd400 : 0xff6b6b,
+        linewidth: focused ? 2 : 1,
+      })
       const edges = new LineSegments(edgeGeometry, edgeMaterial)
       edges.position.copy(boxMesh.position)
       group.add(edges)
       disposables.push(boxGeometry, boxMaterial, edgeGeometry, edgeMaterial)
-    }
+    })
 
     const markerRadius = Math.max(extent * 0.012, 0.02)
-    for (const point of annotations?.drcPoints ?? []) {
-      const markerGeometry = new SphereGeometry(markerRadius, 12, 8)
-      const markerMaterial = new MeshBasicMaterial({ color: 0xff3b30 })
+    ;(annotations?.drcPoints ?? []).forEach((point, pointIndex) => {
+      const focused = focus?.kind === 'drc' && focus.index === pointIndex
+      const markerGeometry = new SphereGeometry(focused ? markerRadius * 2 : markerRadius, 12, 8)
+      const markerMaterial = new MeshBasicMaterial({ color: focused ? 0xffd400 : 0xff3b30 })
       const marker = new Mesh(markerGeometry, markerMaterial)
       marker.position.set(
         point.x - center.x,
@@ -1315,7 +1436,7 @@ function GeometryView({
       )
       group.add(marker)
       disposables.push(markerGeometry, markerMaterial)
-    }
+    })
 
     scene.add(new AmbientLight(0xffffff, 1.1))
     const key = new DirectionalLight(0xffffff, 2.2)
@@ -1325,8 +1446,45 @@ function GeometryView({
     fill.position.set(-extent, -extent * 0.6, -extent)
     scene.add(fill)
 
-    camera.position.set(extent * 0.9, extent * 0.65, extent * 1.15)
-    camera.lookAt(0, 0, 0)
+    const focusedRegion =
+      focus?.kind === 'region' ? annotations?.regions[focus.index] : undefined
+    const focusedPoint = focus?.kind === 'drc' ? annotations?.drcPoints[focus.index] : undefined
+    if (focusedRegion !== undefined) {
+      const target = new Vector3(
+        (focusedRegion.min[0] + focusedRegion.max[0]) / 2 - center.x,
+        (focusedRegion.min[1] + focusedRegion.max[1]) / 2 - center.y,
+        (focusedRegion.min[2] + focusedRegion.max[2]) / 2 - center.z,
+      )
+      const diagonal = Math.max(
+        Math.hypot(
+          focusedRegion.max[0] - focusedRegion.min[0],
+          focusedRegion.max[1] - focusedRegion.min[1],
+          focusedRegion.max[2] - focusedRegion.min[2],
+        ),
+        extent * 0.05,
+      )
+      camera.position.set(
+        target.x + diagonal * 1.2,
+        target.y + diagonal * 0.9,
+        target.z + diagonal * 1.5,
+      )
+      camera.lookAt(target)
+    } else if (focusedPoint !== undefined) {
+      const target = new Vector3(
+        focusedPoint.x - center.x,
+        -focusedPoint.y - center.y,
+        max.z - center.z,
+      )
+      camera.position.set(
+        target.x + extent * 0.18,
+        target.y + extent * 0.14,
+        target.z + extent * 0.28,
+      )
+      camera.lookAt(target)
+    } else {
+      camera.position.set(extent * 0.9, extent * 0.65, extent * 1.15)
+      camera.lookAt(0, 0, 0)
+    }
 
     const render = (): void => {
       renderer.render(scene, camera)
@@ -1391,7 +1549,7 @@ function GeometryView({
       renderer.dispose()
       canvasElement.remove()
     }
-  }, [mesh, annotations])
+  }, [mesh, annotations, focus])
 
   const size = mesh === undefined ? undefined : mesh.bounds.max.map((value, index) => value - (mesh.bounds.min[index] ?? 0))
 
@@ -1416,6 +1574,39 @@ function GeometryView({
       ) : (
         <>
           <div className="hermod-geometry-host" ref={hostRef} />
+          {(annotations?.regions.length ?? 0) + (annotations?.drcPoints.length ?? 0) === 0 ? null : (
+            <div className="hermod-annotation-list" aria-label="几何标注">
+              {annotations?.regions.map((region, index) => (
+                <button
+                  key={`region-${index}`}
+                  type="button"
+                  data-active={
+                    (focus?.kind === 'region' && focus.index === index) || undefined
+                  }
+                  onClick={() => onFocus({ kind: 'region', index })}
+                >
+                  {`干涉 ${region.a ?? '?'} × ${region.b ?? '?'}${
+                    region.volume === undefined ? '' : ` · ${region.volume} mm³`
+                  }`}
+                </button>
+              ))}
+              {annotations?.drcPoints.map((point, index) => (
+                <button
+                  key={`drc-${index}`}
+                  type="button"
+                  data-active={(focus?.kind === 'drc' && focus.index === index) || undefined}
+                  onClick={() => onFocus({ kind: 'drc', index })}
+                >
+                  {`DRC 点 #${index + 1}${point.code === undefined ? '' : ` · ${point.code}`}`}
+                </button>
+              ))}
+              {focus === undefined ? null : (
+                <button type="button" onClick={() => onFocus(undefined)}>
+                  清除定位
+                </button>
+              )}
+            </div>
+          )}
           <dl className="hermod-geometry-stats">
             <div>
               <dt>部件</dt>
@@ -1501,10 +1692,14 @@ function ModuleMap({
 function EvidenceCard({
   check,
   active,
+  canLocate,
+  onLocate,
   onFocus,
 }: {
   check: GateCheck
   active: boolean
+  canLocate: boolean
+  onLocate: (check: GateCheck) => void
   onFocus: (check: GateCheck) => void
 }) {
   return (
@@ -1519,6 +1714,11 @@ function EvidenceCard({
         <button type="button" className="hermod-link" onClick={() => onFocus(check)}>
           关联模块
         </button>
+        {canLocate ? (
+          <button type="button" className="hermod-link" onClick={() => onLocate(check)}>
+            定位几何
+          </button>
+        ) : null}
       </header>
       <dl>
         <div>
