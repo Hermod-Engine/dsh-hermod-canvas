@@ -15,8 +15,10 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
+  Raycaster,
   Scene,
   SphereGeometry,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three'
@@ -103,10 +105,18 @@ function formatChecks(previews: readonly { executor: string; check: string }[]):
     : previews.map((preview) => `${preview.executor}/${preview.check}`).join('、')
 }
 
+interface AnnotationSource {
+  stage: CanvasStage
+  executor: string
+  check: string
+  tool: string
+}
+
 interface DrcPoint {
   x: number
   y: number
   code?: string
+  source: AnnotationSource
 }
 
 interface InterferenceRegion {
@@ -115,6 +125,7 @@ interface InterferenceRegion {
   volume?: number
   min: [number, number, number]
   max: [number, number, number]
+  source: AnnotationSource
 }
 
 interface SceneAnnotations {
@@ -161,6 +172,12 @@ function collectAnnotations(canvas: CanvasSnapshot): SceneAnnotations {
             ...(typeof raw.volume === 'number' ? { volume: raw.volume } : {}),
             min: raw.min,
             max: raw.max,
+            source: {
+              stage: report.stage,
+              executor: check.executor,
+              check: check.check,
+              tool: check.tool,
+            },
           })
         }
       }
@@ -177,6 +194,12 @@ function collectAnnotations(canvas: CanvasSnapshot): SceneAnnotations {
             x,
             y,
             ...(typeof violation.type === 'string' ? { code: violation.type } : {}),
+            source: {
+              stage: report.stage,
+              executor: check.executor,
+              check: check.check,
+              tool: check.tool,
+            },
           })
         }
       }
@@ -257,11 +280,15 @@ export function HermodCanvas(
   const [meshBusy, setMeshBusy] = useState(false)
   const [meshError, setMeshError] = useState<string | undefined>(undefined)
   const [geometryFocus, setGeometryFocus] = useState<GeometryFocus>(undefined)
+  const [cardFocus, setCardFocus] = useState<{ executor: string; check: string } | undefined>(
+    undefined,
+  )
 
   useEffect(() => {
     setMeshOutcome(undefined)
     setMeshError(undefined)
     setGeometryFocus(undefined)
+    setCardFocus(undefined)
   }, [canvas?.id, canvas?.revision])
 
   useEffect(() => {
@@ -478,6 +505,15 @@ export function HermodCanvas(
     }
   }
 
+  const selectAnnotation = (
+    kind: 'region' | 'drc',
+    index: number,
+    source: AnnotationSource,
+  ): void => {
+    setGeometryFocus({ kind, index })
+    setCardFocus({ executor: source.executor, check: source.check })
+  }
+
   const submitRevision = (): void => {
     if (canvas === undefined || revision.trim() === '') return
     openRevisionSession(
@@ -603,8 +639,14 @@ export function HermodCanvas(
               mesh={meshOutcome}
               annotations={annotations}
               geometryFocus={geometryFocus}
-              onFocusGeometry={setGeometryFocus}
+              cardFocus={cardFocus}
+              onFocusGeometry={(next) => {
+                setGeometryFocus(next)
+                if (next === undefined) setCardFocus(undefined)
+              }}
               onLocateEvidence={locateFromEvidence}
+              onSelectAnnotation={selectAnnotation}
+              onShowStage={(next) => setStage(next)}
               meshBusy={meshBusy}
               meshError={meshError}
               onLoadMesh={() => void loadMesh()}
@@ -854,8 +896,11 @@ function ExecutorBoard({
   mesh,
   annotations,
   geometryFocus,
+  cardFocus,
   onFocusGeometry,
   onLocateEvidence,
+  onSelectAnnotation,
+  onShowStage,
   meshBusy,
   meshError,
   onLoadMesh,
@@ -872,8 +917,15 @@ function ExecutorBoard({
   mesh: CanvasMeshOutcome | undefined
   annotations: SceneAnnotations | undefined
   geometryFocus: GeometryFocus
+  cardFocus: { executor: string; check: string } | undefined
   onFocusGeometry: (focus: GeometryFocus) => void
   onLocateEvidence: (check: GateCheck) => void
+  onSelectAnnotation: (
+    kind: 'region' | 'drc',
+    index: number,
+    source: AnnotationSource,
+  ) => void
+  onShowStage: (stage: CanvasStage) => void
   meshBusy: boolean
   meshError: string | undefined
   onLoadMesh: () => void
@@ -926,6 +978,8 @@ function ExecutorBoard({
           annotations={annotations}
           focus={geometryFocus}
           onFocus={onFocusGeometry}
+          onSelect={onSelectAnnotation}
+          onShowStage={onShowStage}
           busy={meshBusy}
           error={meshError}
           onLoad={onLoadMesh}
@@ -994,9 +1048,12 @@ function ExecutorBoard({
                     key={`${check.executor}.${check.check}`}
                     check={check}
                     active={
-                      focus !== undefined &&
-                      focus.executor === check.executor &&
-                      focus.check === check.check
+                      (focus !== undefined &&
+                        focus.executor === check.executor &&
+                        focus.check === check.check) ||
+                      (cardFocus !== undefined &&
+                        cardFocus.executor === check.executor &&
+                        cardFocus.check === check.check)
                     }
                     canLocate={annotationCount(check) > 0}
                     onLocate={onLocateEvidence}
@@ -1034,6 +1091,7 @@ function renderFallbackMesh(
   mesh: CanvasMeshOutcome,
   annotations: SceneAnnotations | undefined,
   focus: GeometryFocus,
+  onSelect: (kind: 'region' | 'drc', index: number, source: AnnotationSource) => void,
 ): () => void {
   const canvasElement = document.createElement('canvas')
   canvasElement.className = 'hermod-geometry-canvas'
@@ -1110,10 +1168,13 @@ function renderFallbackMesh(
     for (let index = start; index < end; index += 1) trianglePart[index] = partIndex
   })
 
+  type Pick = { kind: 'region' | 'drc'; index: number; x: number; y: number }
+  let picks: Pick[] = []
   const draw = (): void => {
     context.clearRect(0, 0, width, height)
     const base = (Math.min(width, height) * 0.8 * zoom) / (focusExtent ?? extent)
     const origin = focusCenter ?? center
+    picks = []
     const cosY = Math.cos(rotationY)
     const sinY = Math.sin(rotationY)
     const cosX = Math.cos(rotationX)
@@ -1227,6 +1288,19 @@ function renderFallbackMesh(
         context.lineTo(end[0], end[1])
       }
       context.stroke()
+      const average = projected.reduce<[number, number]>(
+        (accumulator, corner) => [
+          accumulator[0] + (corner[0] ?? 0),
+          accumulator[1] + (corner[1] ?? 0),
+        ],
+        [0, 0],
+      )
+      picks.push({
+        kind: 'region',
+        index: regionIndex,
+        x: average[0] / Math.max(1, projected.length),
+        y: average[1] / Math.max(1, projected.length),
+      })
     })
 
     // DRC item positions: red markers, yellow when focused.
@@ -1242,20 +1316,24 @@ function renderFallbackMesh(
       context.beginPath()
       context.arc(projected[0], projected[1], focused ? 5.5 : 3.2, 0, Math.PI * 2)
       context.fill()
+      picks.push({ kind: 'drc', index: pointIndex, x: projected[0], y: projected[1] })
     })
   }
 
   let dragging = false
   let lastX = 0
   let lastY = 0
+  let moved = 0
   const onPointerDown = (event: PointerEvent): void => {
     dragging = true
+    moved = 0
     lastX = event.clientX
     lastY = event.clientY
     canvasElement.setPointerCapture(event.pointerId)
   }
   const onPointerMove = (event: PointerEvent): void => {
     if (!dragging) return
+    moved += Math.abs(event.clientX - lastX) + Math.abs(event.clientY - lastY)
     rotationY += (event.clientX - lastX) * 0.01
     rotationX += (event.clientY - lastY) * 0.01
     lastX = event.clientX
@@ -1263,12 +1341,32 @@ function renderFallbackMesh(
     draw()
   }
   const onPointerUp = (event: PointerEvent): void => {
+    const wasClick = dragging && moved < 6
     dragging = false
     try {
       canvasElement.releasePointerCapture(event.pointerId)
     } catch {
       // Pointer may already be released by the browser.
     }
+    if (!wasClick || picks.length === 0) return
+    const rect = canvasElement.getBoundingClientRect()
+    const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * width
+    const y = ((event.clientY - rect.top) / Math.max(1, rect.height)) * height
+    let nearest: Pick | undefined
+    let nearestDistance = 18
+    for (const candidate of picks) {
+      const distance = Math.hypot(candidate.x - x, candidate.y - y)
+      if (distance < nearestDistance) {
+        nearest = candidate
+        nearestDistance = distance
+      }
+    }
+    if (nearest === undefined) return
+    const source =
+      nearest.kind === 'region'
+        ? annotations?.regions[nearest.index]?.source
+        : annotations?.drcPoints[nearest.index]?.source
+    if (source !== undefined) onSelect(nearest.kind, nearest.index, source)
   }
   const onWheel = (event: WheelEvent): void => {
     event.preventDefault()
@@ -1298,6 +1396,8 @@ function GeometryView({
   annotations,
   focus,
   onFocus,
+  onSelect,
+  onShowStage,
   busy,
   error,
   onLoad,
@@ -1306,26 +1406,35 @@ function GeometryView({
   annotations: SceneAnnotations | undefined
   focus: GeometryFocus
   onFocus: (focus: GeometryFocus) => void
+  onSelect: (
+    kind: 'region' | 'drc',
+    index: number,
+    source: AnnotationSource,
+  ) => void
+  onShowStage: (stage: CanvasStage) => void
   busy: boolean
   error: string | undefined
   onLoad: () => void
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null)
+  const [view, setView] = useState<'assembly' | 'pcb'>('assembly')
 
   useEffect(() => {
     const host = hostRef.current
-    if (mesh === undefined || host === null) return
+    if (mesh === undefined || host === null || view !== 'assembly') return
 
     const probe = document.createElement('canvas')
     const supported =
       probe.getContext('webgl2') !== null || probe.getContext('webgl') !== null
-    if (!supported) return renderFallbackMesh(host, mesh, annotations, focus)
+    if (!supported) {
+      return renderFallbackMesh(host, mesh, annotations, focus, onSelect)
+    }
 
     let renderer: WebGLRenderer
     try {
       renderer = new WebGLRenderer({ antialias: true, alpha: true })
     } catch {
-      return renderFallbackMesh(host, mesh, annotations, focus)
+      return renderFallbackMesh(host, mesh, annotations, focus, onSelect)
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     const width = host.clientWidth > 0 ? host.clientWidth : 520
@@ -1346,6 +1455,7 @@ function GeometryView({
     const group = new Group()
     scene.add(group)
     const disposables: { dispose: () => void }[] = []
+    const pickables: { object: Mesh; kind: 'region' | 'drc'; index: number }[] = []
 
     const makeIndex = (slice: number[]): BufferAttribute =>
       new BufferAttribute(
@@ -1420,6 +1530,7 @@ function GeometryView({
       const edges = new LineSegments(edgeGeometry, edgeMaterial)
       edges.position.copy(boxMesh.position)
       group.add(edges)
+      pickables.push({ object: boxMesh, kind: 'region', index: regionIndex })
       disposables.push(boxGeometry, boxMaterial, edgeGeometry, edgeMaterial)
     })
 
@@ -1435,6 +1546,7 @@ function GeometryView({
         max.z - center.z + markerRadius,
       )
       group.add(marker)
+      pickables.push({ object: marker, kind: 'drc', index: pointIndex })
       disposables.push(markerGeometry, markerMaterial)
     })
 
@@ -1494,28 +1606,57 @@ function GeometryView({
     let dragging = false
     let lastX = 0
     let lastY = 0
+    let moved = 0
     const canvasElement = renderer.domElement
     const onPointerDown = (event: PointerEvent): void => {
       dragging = true
+      moved = 0
       lastX = event.clientX
       lastY = event.clientY
       canvasElement.setPointerCapture(event.pointerId)
     }
     const onPointerMove = (event: PointerEvent): void => {
       if (!dragging) return
+      moved += Math.abs(event.clientX - lastX) + Math.abs(event.clientY - lastY)
       group.rotation.y += (event.clientX - lastX) * 0.01
       group.rotation.x += (event.clientY - lastY) * 0.01
       lastX = event.clientX
       lastY = event.clientY
       render()
     }
+    const pick = (event: PointerEvent): void => {
+      if (pickables.length === 0) return
+      const rect = canvasElement.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) return
+      const pointer = new Vector2(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1,
+      )
+      const raycaster = new Raycaster()
+      raycaster.setFromCamera(pointer, camera)
+      const hits = raycaster.intersectObjects(
+        pickables.map((entry) => entry.object),
+        false,
+      )
+      const hit = hits[0]
+      if (hit === undefined) return
+      const found = pickables.find((entry) => entry.object === hit.object)
+      if (found === undefined) return
+      const source =
+        found.kind === 'region'
+          ? annotations?.regions[found.index]?.source
+          : annotations?.drcPoints[found.index]?.source
+      if (source !== undefined) onSelect(found.kind, found.index, source)
+    }
     const onPointerUp = (event: PointerEvent): void => {
+      const wasClick = dragging && moved < 6
       dragging = false
       try {
         canvasElement.releasePointerCapture(event.pointerId)
       } catch {
         // Pointer may already be released by the browser.
       }
+      if (wasClick) pick(event)
     }
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault()
@@ -1549,14 +1690,38 @@ function GeometryView({
       renderer.dispose()
       canvasElement.remove()
     }
-  }, [mesh, annotations, focus])
+  }, [mesh, annotations, focus, onSelect, view])
 
   const size = mesh === undefined ? undefined : mesh.bounds.max.map((value, index) => value - (mesh.bounds.min[index] ?? 0))
+  const selectedSource =
+    focus?.kind === 'region'
+      ? annotations?.regions[focus.index]?.source
+      : focus?.kind === 'drc'
+        ? annotations?.drcPoints[focus.index]?.source
+        : undefined
 
   return (
     <section className="hermod-geometry" aria-label="真实几何">
       <header>
         <h3>真实几何（STEP）</h3>
+        {mesh === undefined ? null : (
+          <div className="hermod-view-tabs">
+            <button
+              type="button"
+              data-active={view === 'assembly' || undefined}
+              onClick={() => setView('assembly')}
+            >
+              3D 装配
+            </button>
+            <button
+              type="button"
+              data-active={view === 'pcb' || undefined}
+              onClick={() => setView('pcb')}
+            >
+              PCB 顶视
+            </button>
+          </div>
+        )}
         <button
           type="button"
           className="hermod-button"
@@ -1567,13 +1732,32 @@ function GeometryView({
         </button>
       </header>
       {error === undefined ? null : <p className="hermod-form-error">{error}</p>}
+      {selectedSource === undefined ? null : (
+        <div className="hermod-focus" role="status">
+          <strong>
+            标注来源：{selectedSource.stage} / {selectedSource.tool}
+          </strong>
+          <button type="button" className="hermod-link" onClick={() => onShowStage(selectedSource.stage)}>
+            查看证据
+          </button>
+        </div>
+      )}
       {mesh === undefined ? (
         <p className="hermod-evidence">
           将 `stepPath` 写入契约后加载；Magni 通过 CadQuery/OCP 细分真实 BRep 几何。
         </p>
       ) : (
         <>
-          <div className="hermod-geometry-host" ref={hostRef} />
+          {view === 'assembly' ? (
+            <div className="hermod-geometry-host" ref={hostRef} />
+          ) : (
+            <PcbView
+              mesh={mesh}
+              annotations={annotations}
+              focus={focus}
+              onSelect={onSelect}
+            />
+          )}
           {(annotations?.regions.length ?? 0) + (annotations?.drcPoints.length ?? 0) === 0 ? null : (
             <div className="hermod-annotation-list" aria-label="几何标注">
               {annotations?.regions.map((region, index) => (
@@ -1583,7 +1767,11 @@ function GeometryView({
                   data-active={
                     (focus?.kind === 'region' && focus.index === index) || undefined
                   }
-                  onClick={() => onFocus({ kind: 'region', index })}
+                  onClick={() =>
+                    region.source === undefined
+                      ? onFocus({ kind: 'region', index })
+                      : onSelect('region', index, region.source)
+                  }
                 >
                   {`干涉 ${region.a ?? '?'} × ${region.b ?? '?'}${
                     region.volume === undefined ? '' : ` · ${region.volume} mm³`
@@ -1595,7 +1783,11 @@ function GeometryView({
                   key={`drc-${index}`}
                   type="button"
                   data-active={(focus?.kind === 'drc' && focus.index === index) || undefined}
-                  onClick={() => onFocus({ kind: 'drc', index })}
+                  onClick={() =>
+                    point.source === undefined
+                      ? onFocus({ kind: 'drc', index })
+                      : onSelect('drc', index, point.source)
+                  }
                 >
                   {`DRC 点 #${index + 1}${point.code === undefined ? '' : ` · ${point.code}`}`}
                 </button>
@@ -1648,6 +1840,182 @@ function GeometryView({
       )}
     </section>
   )
+}
+
+function PcbView({
+  mesh,
+  annotations,
+  focus,
+  onSelect,
+}: {
+  mesh: CanvasMeshOutcome
+  annotations: SceneAnnotations | undefined
+  focus: GeometryFocus
+  onSelect: (kind: 'region' | 'drc', index: number, source: AnnotationSource) => void
+}) {
+  const hostRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (host === null) return
+    const canvasElement = document.createElement('canvas')
+    canvasElement.className = 'hermod-geometry-canvas hermod-pcb-canvas'
+    host.appendChild(canvasElement)
+    const context = canvasElement.getContext('2d')
+    if (context === null) {
+      canvasElement.remove()
+      return
+    }
+
+    const width = host.clientWidth > 0 ? host.clientWidth : 520
+    const height = host.clientHeight > 0 ? host.clientHeight : 320
+    const ratio = Math.min(window.devicePixelRatio, 2)
+    canvasElement.width = width * ratio
+    canvasElement.height = height * ratio
+    context.scale(ratio, ratio)
+
+    const min = mesh.bounds.min
+    const max = mesh.bounds.max
+    const centerX = ((min[0] ?? 0) + (max[0] ?? 0)) / 2
+    const centerY = ((min[1] ?? 0) + (max[1] ?? 0)) / 2
+    const span = Math.max((max[0] ?? 0) - (min[0] ?? 0), (max[1] ?? 0) - (min[1] ?? 0), 0.001)
+    const scale = (Math.min(width, height) * 0.86) / span
+    const project = (x: number, y: number): [number, number] => [
+      width / 2 + (x - centerX) * scale,
+      height / 2 - (y - centerY) * scale,
+    ]
+
+    const palette: [number, number, number][] = [
+      [106, 166, 255],
+      [245, 165, 36],
+      [47, 191, 113],
+      [192, 132, 252],
+      [255, 122, 122],
+      [34, 211, 238],
+    ]
+    const trianglePart = new Array<number>(mesh.triangleCount).fill(-1)
+    mesh.parts.forEach((part, partIndex) => {
+      const start = Math.floor(part.indexOffset / 3)
+      const end = Math.min(mesh.triangleCount, start + part.triangleCount)
+      for (let index = start; index < end; index += 1) trianglePart[index] = partIndex
+    })
+
+    type Pick = { kind: 'region' | 'drc'; index: number; x: number; y: number }
+    let picks: Pick[] = []
+
+    const draw = (): void => {
+      context.clearRect(0, 0, width, height)
+      picks = []
+      const vertices = mesh.vertices
+      for (let index = 0; index < mesh.triangleCount; index += 1) {
+        const path: [number, number][] = []
+        for (let corner = 0; corner < 3; corner += 1) {
+          const vertexIndex = mesh.indices[index * 3 + corner] ?? 0
+          path.push(
+            project(vertices[vertexIndex * 3] ?? 0, vertices[vertexIndex * 3 + 1] ?? 0),
+          )
+        }
+        const part = trianglePart[index] ?? -1
+        const rgb = part >= 0 ? palette[part % palette.length] ?? palette[0]! : palette[0]!
+        context.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.55)`
+        context.beginPath()
+        path.forEach(([x, y], corner) => {
+          if (corner === 0) context.moveTo(x, y)
+          else context.lineTo(x, y)
+        })
+        context.closePath()
+        context.fill()
+      }
+
+      ;(annotations?.regions ?? []).forEach((region, index) => {
+        const focused = focus?.kind === 'region' && focus.index === index
+        const topLeft = project(region.min[0], region.max[1])
+        const bottomRight = project(region.max[0], region.min[1])
+        const x = Math.min(topLeft[0], bottomRight[0])
+        const y = Math.min(topLeft[1], bottomRight[1])
+        const w = Math.abs(bottomRight[0] - topLeft[0])
+        const h = Math.abs(bottomRight[1] - topLeft[1])
+        context.fillStyle = focused ? 'rgba(255, 212, 0, 0.22)' : 'rgba(255, 77, 79, 0.16)'
+        context.fillRect(x, y, Math.max(2, w), Math.max(2, h))
+        context.strokeStyle = focused ? 'rgba(255, 212, 0, 1)' : 'rgba(255, 77, 79, 0.9)'
+        context.lineWidth = focused ? 2.4 : 1.2
+        context.strokeRect(x, y, Math.max(2, w), Math.max(2, h))
+        picks.push({ kind: 'region', index, x: x + w / 2, y: y + h / 2 })
+      })
+
+      ;(annotations?.drcPoints ?? []).forEach((point, index) => {
+        const focused = focus?.kind === 'drc' && focus.index === index
+        const [x, y] = project(point.x, point.y)
+        context.fillStyle = focused ? 'rgba(255, 212, 0, 1)' : 'rgba(255, 59, 48, 0.95)'
+        context.beginPath()
+        context.arc(x, y, focused ? 5.5 : 3.2, 0, Math.PI * 2)
+        context.fill()
+        picks.push({ kind: 'drc', index, x, y })
+      })
+    }
+
+    let dragging = false
+    let moved = 0
+    let lastX = 0
+    let lastY = 0
+    const onPointerDown = (event: PointerEvent): void => {
+      dragging = true
+      moved = 0
+      lastX = event.clientX
+      lastY = event.clientY
+      canvasElement.setPointerCapture(event.pointerId)
+    }
+    const onPointerMove = (event: PointerEvent): void => {
+      if (!dragging) return
+      moved += Math.abs(event.clientX - lastX) + Math.abs(event.clientY - lastY)
+      lastX = event.clientX
+      lastY = event.clientY
+    }
+    const onPointerUp = (event: PointerEvent): void => {
+      const wasClick = dragging && moved < 6
+      dragging = false
+      try {
+        canvasElement.releasePointerCapture(event.pointerId)
+      } catch {
+        // Pointer may already be released by the browser.
+      }
+      if (!wasClick || picks.length === 0) return
+      const rect = canvasElement.getBoundingClientRect()
+      const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * width
+      const y = ((event.clientY - rect.top) / Math.max(1, rect.height)) * height
+      let nearest: Pick | undefined
+      let nearestDistance = 18
+      for (const candidate of picks) {
+        const distance = Math.hypot(candidate.x - x, candidate.y - y)
+        if (distance < nearestDistance) {
+          nearest = candidate
+          nearestDistance = distance
+        }
+      }
+      if (nearest === undefined) return
+      const source =
+        nearest.kind === 'region'
+          ? annotations?.regions[nearest.index]?.source
+          : annotations?.drcPoints[nearest.index]?.source
+      if (source !== undefined) onSelect(nearest.kind, nearest.index, source)
+    }
+
+    canvasElement.addEventListener('pointerdown', onPointerDown)
+    canvasElement.addEventListener('pointermove', onPointerMove)
+    canvasElement.addEventListener('pointerup', onPointerUp)
+    canvasElement.addEventListener('pointercancel', onPointerUp)
+    draw()
+
+    return () => {
+      canvasElement.removeEventListener('pointerdown', onPointerDown)
+      canvasElement.removeEventListener('pointermove', onPointerMove)
+      canvasElement.removeEventListener('pointerup', onPointerUp)
+      canvasElement.removeEventListener('pointercancel', onPointerUp)
+      canvasElement.remove()
+    }
+  }, [mesh, annotations, focus, onSelect])
+
+  return <div className="hermod-geometry-host hermod-pcb-host" ref={hostRef} />
 }
 
 function ModuleMap({

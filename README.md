@@ -2,7 +2,7 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（P6：证据到几何的定位联动）
+## 当前状态（P7：双向定位与多视图）
 
 已实现：
 
@@ -18,8 +18,8 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 - 证据联动（P3）：点击证据卡的「关联模块」会按 `canvas.impact` 的检查名映射高亮模块图、选型芯片与已放置槽位，并可一键跳到选型画布查看；
 - 真实几何（P4）：机械阶段按契约 `stepPath` 调用 `canvas.mesh`，由 Magni 细分 STEP 的 BRep 三角网格；支持 WebGL（three.js）与 Canvas2D 软件光栅回退，可旋转/缩放并显示三角面、顶点、尺寸、容差与库版本；
 - 装配体与证据定位（P5）：契约 `parts` 合并为多部件网格并按部件着色；机械门禁的 `interferenceRegions` 渲染为红色线框盒，电气 DRC 违规项位置渲染为红色标记点（两套渲染路径都支持）；
-- 证据↔几何联动（P6）：几何视图提供标注列表（干涉区域/DRC 点），点击即聚焦并高亮为黄色；证据卡的「定位几何」按钮会跳转机械阶段并聚焦对应标注，支持清除定位。
-- 证据到几何的定位联动（P6）：机械 `interferenceRegions` 与电气 DRC `violations[].items[].pos` 可被证据卡「定位几何」直接聚焦——相机对准干涉区/DRC 点并高亮为黄色，两种渲染路径一致；几何视图下方新增标注列表（干涉部件对 + 体积、DRC 点 + 错误码），点击即可切换或清除定位，干涉体积来自门禁 `details.interferenceRegions[].volume`。
+- 证据↔几何联动（P6）：几何视图提供标注列表（干涉区域/DRC 点），点击即聚焦并高亮为黄色；证据卡的「定位几何」按钮会跳转机械阶段并聚焦对应标注，支持清除定位。机械 `interferenceRegions` 与电气 DRC `violations[].items[].pos` 可直接聚焦——相机对准干涉区/DRC 点并在两套渲染路径中高亮，干涉体积来自门禁 `details.interferenceRegions[].volume`；
+- 双向定位与多视图（P7）：几何场景内的干涉框与 DRC 标记可直接点选（three.js 射线拾取 / Canvas2D 最近标注拾取），反查并激活对应证据卡；标注列表点选同样联动证据卡与「标注来源」横幅，清除定位会同时清空证据卡高亮；新增「3D 装配 / PCB 顶视」视图切换，PCB 顶视基于真实 STEP 网格做俯视投影，同样支持标注点选与定位。
 
 ## 数据通道
 
@@ -38,7 +38,7 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 | Host | `src/index.ts` | 仅承载插件身份；画布服务在 Heimdall 侧 |
 | Client | `src/client/index.tsx` | 注册 `main` 与 `sidebar.panellist` 槽位 |
 | UI | `src/client/HermodCanvas.tsx` | 画布组件与本地交互状态 |
-| 样式 | `src/client/styles.css` | 构建时编译进客户端元数据 |
+| 样式 | `src/client/styles.css` | 构建时内联进客户端模块，加载时注入 `<style data-hermod-canvas>` |
 | 协议 | `src/client/api.ts` | JSON-RPC 端点类型与 `createCanvasApi` |
 | 构建 | `scripts/build.mjs` | tsc 产出 Node 面；esbuild 产出 DSH 客户端制品 |
 
@@ -78,5 +78,5 @@ npx @deepseek-ai/dsh@0.2.2-rc.5 --patch /tmp/hermod-canvas.cordis.yml --profile 
 
 ## 后续
 
-1. P7：几何中直接点选标注反查证据卡，以及多视图（原理图/PCB/装配）切换。
+1. 原理图视图：Thor 导出原理图/网表后按网络高亮器件与 DRC 关联。
 2. 客户端组件测试接入 DSH 的 client test runtime。

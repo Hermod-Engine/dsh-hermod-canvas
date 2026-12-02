@@ -368,6 +368,33 @@
   gap: 10px;
 }
 
+.hermod-view-tabs {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.hermod-view-tabs button {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  background: color-mix(in srgb, CanvasText 4%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.hermod-view-tabs button[data-active] {
+  border-color: color-mix(in srgb, #4f7cff 56%, transparent);
+  background: color-mix(in srgb, #4f7cff 16%, transparent);
+  color: color-mix(in srgb, #4f7cff 90%, CanvasText 10%);
+}
+
+.hermod-pcb-host {
+  cursor: crosshair;
+}
+
 .hermod-geometry h3 {
   margin: 0;
   font-size: 13px;
