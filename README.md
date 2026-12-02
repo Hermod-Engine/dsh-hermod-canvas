@@ -2,28 +2,40 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（P0 骨架）
+## 当前状态（P1：接入 Heimdall）
 
 已实现：
 
 - `main` 主面板 `hermod-canvas` 与 `sidebar.panellist` 侧栏入口；
 - 六阶段轨道（提案 / 选型 / 电子设计 / 机械设计 / 跨域校验 / 调试回流）；
-- 产品需求表单（唯一的表单入口）；
-- 模块库 → 槽位的 HTML5 拖拽；
-- CCS 决策卡片（证据、选项、Mimir 推荐标记、自由输入、点选留痕）；
-- 风险热点列表（Critical / Warning / Info）；
-- 「修改提案」输入框的 diff 预览与「应用并重新校验」占位流程。
+- 产品需求表单（唯一的表单入口），提交即写入 Heimdall 画布契约；
+- 模块库 → 槽位的 HTML5 拖拽，拖动时显示 Thor/Magni 下游影响预览（`canvas.impact`），拖放即持久化并打回 `Draft`；
+- CCS 决策卡片：读取真实决策节点与 Mimir 推荐载荷（`optionId` / `tier` / `confidence` / `basis` / `downstream`），展示推荐依据与每个选项的成本/风险/下游检查；
+- 风险热点列表读取真实 `riskHotspots`；
+- 「修改提案」输入框：把自然语言请求交给 Agent（预填到新会话的 Composer），由 `hermod_revise_proposal` 应用结构化 patch；
+- 「刷新画布」重新读取 Heimdall 的权威状态。
 
-尚未接入：Heimdall 画布服务、持久化、真实门禁执行、执行器证据卡、Mimir 实时推荐。这些属于 P1/P2。
+尚未接入：门禁执行按钮、执行器证据卡、电子/机械可视化。这些属于 P2。
+
+## 数据通道
+
+画布状态由 Heimdall 持有，浏览器通过认证路由 `/hermod/canvas.*` 读写：
+
+```json
+{ "type": "client-request", "rpcId": "r1", "method": "canvas.list", "payload": {} }
+```
+
+客户端使用 `ctx.connection.rpc.call('/hermod', 'canvas.list', payload)`。鉴权复用 DSH 的连接 Cookie；未认证请求在路由层即被拒绝。所有写操作携带 `expectedRevision`，冲突返回 `CANVAS_REVISION_CONFLICT`。
 
 ## 架构
 
 | 面 | 文件 | 说明 |
 |---|---|---|
-| Host | `src/index.ts` | 仅承载插件身份；后续挂 Heimdall 画布服务 |
+| Host | `src/index.ts` | 仅承载插件身份；画布服务在 Heimdall 侧 |
 | Client | `src/client/index.tsx` | 注册 `main` 与 `sidebar.panellist` 槽位 |
 | UI | `src/client/HermodCanvas.tsx` | 画布组件与本地交互状态 |
 | 样式 | `src/client/styles.css` | 构建时编译进客户端元数据 |
+| 协议 | `src/client/api.ts` | JSON-RPC 端点类型与 `createCanvasApi` |
 | 构建 | `scripts/build.mjs` | tsc 产出 Node 面；esbuild 产出 DSH 客户端制品 |
 
 客户端制品必须调用 `window.__ModuleLoader__.load({ id, factory, meta })`，并通过注入的 `require` 解析 React 等共享模块。`scripts/build.mjs` 负责这层包装，并在构建时校验 React 没有被内联。
@@ -62,7 +74,5 @@ npx @deepseek-ai/dsh@0.2.2-rc.5 --patch /tmp/hermod-canvas.cordis.yml --profile 
 
 ## 后续
 
-1. P1：接入 Heimdall 画布服务（读取、修订 diff、作答、热点、门禁）。
-2. P1：真实拖拽影响预览与 Mimir 推荐载荷。
-3. P2：电子/机械画布与 Thor/Magni 证据卡。
-4. 客户端组件测试接入 DSH 的 client test runtime。
+1. P2：门禁执行按钮、电子/机械画布与 Thor/Magni 证据卡。
+2. 客户端组件测试接入 DSH 的 client test runtime。

@@ -1,0 +1,254 @@
+/**
+ * Browser half of the canvas protocol.
+ *
+ * These are plain JSON shapes owned by Heimdall. The two repositories do not
+ * import each other's source; the contract lives here and in
+ * `dsh-hermod-heimdall/src/canvas.ts`.
+ */
+
+import type {
+  ClientConnectionRpc,
+  ConnectionRpcResult,
+} from '@deepseek-ai/dsh-client-connection/client'
+
+export type CanvasStage =
+  | 'proposal'
+  | 'sourcing'
+  | 'electrical'
+  | 'mechanical'
+  | 'cross_domain'
+  | 'debug'
+
+export type CanvasLifecycle = 'Draft' | 'Proposed' | 'Accepted' | 'Rejected'
+export type RiskLevel = 'Critical' | 'Warning' | 'Info'
+export type ImpactLevel = 'low' | 'medium' | 'high'
+
+export interface CanvasSlot {
+  id: string
+  label: string
+  accepts: string
+}
+
+export interface CanvasModule {
+  id: string
+  slotId: string
+  kind: string
+  label: string
+  detail?: string
+  addedAt: string
+}
+
+export interface CanvasGraph {
+  slots: CanvasSlot[]
+  modules: CanvasModule[]
+}
+
+export interface CanvasChange {
+  path: string
+  before?: unknown
+  after?: unknown
+}
+
+export interface DecisionOption {
+  id: string
+  label: string
+  description: string
+  cost: ImpactLevel
+  risk: ImpactLevel
+  downstream: { executor: string; check: string }[]
+}
+
+/** Recommendation payload Heimdall attaches to a decision node. */
+export interface DecisionRecommendation {
+  optionId: string
+  tier: 'S' | 'A'
+  confidence: ImpactLevel
+  basis: string[]
+  downstream: { executor: string; check: string }[]
+}
+
+/** Downstream executor checks a module kind triggers when dropped. */
+export interface ModuleImpactPreview {
+  kind: string
+  known: boolean
+  previews: { executor: string; check: string }[]
+}
+
+export interface DecisionNode {
+  id: string
+  field: string
+  title: string
+  evidence: string
+  options: DecisionOption[]
+  allowFreeText: boolean
+  recommendedOptionId?: string
+  recommendationBasis?: string[]
+  recommendationTier?: 'S' | 'A'
+  recommendation?: DecisionRecommendation
+  resolution?: { optionId?: string; freeText?: string; resolvedAt: string }
+  createdAt: string
+}
+
+export interface RiskHotspot {
+  id: string
+  level: RiskLevel
+  reason: string
+  target:
+    | { kind: 'decision-node'; nodeId: string }
+    | { kind: 'contract-field'; path: string }
+  createdAt: string
+}
+
+export interface CanvasSnapshot {
+  id: string
+  stage: CanvasStage
+  state: CanvasLifecycle
+  revision: number
+  contract: Record<string, unknown>
+  graph: CanvasGraph
+  decisionNodes: DecisionNode[]
+  riskHotspots: RiskHotspot[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CanvasListItem {
+  id: string
+  stage: CanvasStage
+  state: CanvasLifecycle
+  revision: number
+  updatedAt: string
+}
+
+/** Business face the panel component receives at its register() site. */
+export interface CanvasPanelInjected {
+  api: CanvasApi
+  /** Hand a natural-language revision to the agent in a new Session. */
+  openRevisionSession: (prompt: string) => void
+}
+
+export interface CanvasApi {
+  list(signal?: AbortSignal): Promise<CanvasListItem[]>
+  get(canvasId: string, signal?: AbortSignal): Promise<CanvasSnapshot>
+  open(
+    input: {
+      canvasId?: string
+      stage: CanvasStage
+      contract?: Record<string, unknown>
+      graph?: CanvasGraph
+    },
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  revise(
+    canvasId: string,
+    patch: Record<string, unknown>,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<{ snapshot: CanvasSnapshot; changes: CanvasChange[] }>
+  answer(
+    canvasId: string,
+    nodeId: string,
+    resolution: { optionId?: string; freeText?: string },
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  assign(
+    canvasId: string,
+    slotId: string,
+    module: { kind: string; label: string; detail?: string },
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  /** Preview the executor checks a module kind will trigger. */
+  impact(kind: string, signal?: AbortSignal): Promise<ModuleImpactPreview>
+  hotspot(
+    canvasId: string,
+    input: { level: RiskLevel; reason: string; target: RiskHotspot['target'] },
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<{ snapshot: CanvasSnapshot; hotspot: RiskHotspot }>
+}
+
+/** Failure raised for a non-success canvas RPC result. */
+export class CanvasRpcError extends Error {
+  readonly code: string
+
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'CanvasRpcError'
+    this.code = code
+  }
+}
+
+const CHANNEL = '/hermod'
+
+/**
+ * Build the panel's API over an authenticated Connection RPC channel.
+ * @param rpc - the browser's generic RPC face.
+ * @returns typed canvas operations.
+ */
+export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
+  const call = async <T>(
+    endpoint: string,
+    payload: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> => {
+    const result: ConnectionRpcResult<unknown> = await rpc.call(
+      CHANNEL,
+      `canvas.${endpoint}`,
+      payload,
+      signal,
+    )
+    if (!result.ok) throw new CanvasRpcError(result.error.code, result.error.message)
+    return result.value as T
+  }
+
+  return {
+    list: (signal) => call('list', {}, signal),
+    get: (canvasId, signal) => call('get', { canvasId }, signal),
+    open: (input, signal) => call('open', input, signal),
+    revise: (canvasId, patch, expectedRevision, signal) =>
+      call(
+        'revise',
+        {
+          canvasId,
+          patch,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    answer: (canvasId, nodeId, resolution, expectedRevision, signal) =>
+      call(
+        'answer',
+        {
+          canvasId,
+          nodeId,
+          resolution,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    assign: (canvasId, slotId, module, expectedRevision, signal) =>
+      call(
+        'assign',
+        {
+          canvasId,
+          slotId,
+          module,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    impact: (kind, signal) => call('impact', { kind }, signal),
+    hotspot: (canvasId, input, expectedRevision, signal) =>
+      call(
+        'hotspot',
+        {
+          canvasId,
+          ...input,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+  }
+}
