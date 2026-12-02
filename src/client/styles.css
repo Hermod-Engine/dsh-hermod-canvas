@@ -304,6 +304,158 @@
   color: color-mix(in srgb, CanvasText 76%, transparent);
 }
 
+.hermod-executor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hermod-hints {
+  margin: 0;
+  padding: 10px 14px 10px 28px;
+  border-radius: 10px;
+  background: color-mix(in srgb, CanvasText 4%, transparent);
+  color: color-mix(in srgb, CanvasText 70%, transparent);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.hermod-contract {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+  color: color-mix(in srgb, CanvasText 66%, transparent);
+}
+
+.hermod-contract textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  background: color-mix(in srgb, Canvas 92%, CanvasText 3%);
+  color: inherit;
+  font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
+
+.hermod-form-error {
+  margin: 0;
+  color: color-mix(in srgb, #e5484d 90%, CanvasText 10%);
+  font-size: 11px;
+}
+
+.hermod-pill--pass {
+  background: color-mix(in srgb, #2fbf71 18%, transparent);
+  color: color-mix(in srgb, #2fbf71 92%, CanvasText 8%);
+}
+
+.hermod-pill--fail {
+  background: color-mix(in srgb, #e5484d 18%, transparent);
+  color: color-mix(in srgb, #e5484d 90%, CanvasText 10%);
+}
+
+.hermod-evidence-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
+}
+
+.hermod-evidence-block > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hermod-evidence-block h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hermod-evidence-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.hermod-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+  background: color-mix(in srgb, Canvas 94%, CanvasText 2%);
+  font-size: 11px;
+}
+
+.hermod-card[data-passed="false"] {
+  border-color: color-mix(in srgb, #e5484d 40%, transparent);
+}
+
+.hermod-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.hermod-card dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0 0 8px;
+}
+
+.hermod-card dl > div {
+  display: contents;
+}
+
+.hermod-card dt {
+  color: color-mix(in srgb, CanvasText 54%, transparent);
+}
+
+.hermod-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hermod-errors,
+.hermod-gate-evidence ul,
+.hermod-card details ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.hermod-errors {
+  color: color-mix(in srgb, #e5484d 88%, CanvasText 12%);
+}
+
+.hermod-errors code {
+  margin-right: 6px;
+  font-weight: 700;
+}
+
+.hermod-errors em {
+  margin-right: 6px;
+  font-style: normal;
+  opacity: 0.8;
+}
+
+.hermod-gate-evidence {
+  font-size: 10.5px;
+  color: color-mix(in srgb, CanvasText 66%, transparent);
+}
+
+.hermod-gate-evidence summary,
+.hermod-card summary {
+  cursor: pointer;
+}
+
 .hermod-slots {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

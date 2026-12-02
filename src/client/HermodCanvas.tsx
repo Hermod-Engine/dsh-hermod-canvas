@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { CanvasPanelInjected } from './api.js'
 import type {
+  CanvasGateOutcome,
   CanvasModule,
   CanvasSnapshot,
   CanvasStage,
   DecisionNode,
+  GateCheck,
+  GateReport,
   ImpactLevel,
   ModuleImpactPreview,
   RiskHotspot,
@@ -124,6 +127,8 @@ export function HermodCanvas(
   const [revision, setRevision] = useState('')
   const [note, setNote] = useState<string | undefined>(undefined)
   const [modulePreview, setModulePreview] = useState<ModuleImpactPreview | undefined>(undefined)
+  const [gateOutcome, setGateOutcome] = useState<CanvasGateOutcome | undefined>(undefined)
+  const [gateBusy, setGateBusy] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -239,6 +244,28 @@ export function HermodCanvas(
     }
   }
 
+  const runGate = async (
+    stageId: CanvasStage,
+    contract: Record<string, unknown>,
+  ): Promise<void> => {
+    if (canvas === undefined || gateBusy) return
+    setGateBusy(true)
+    try {
+      const outcome = await api.gate(canvas.id, stageId, contract)
+      applyCanvas(outcome.canvas)
+      setGateOutcome(outcome)
+      setNote(
+        outcome.result.passed
+          ? `门禁通过：${stageId}，画布已推进到 ${outcome.canvas.state}。`
+          : `门禁阻断：${outcome.result.blocking.reason}`,
+      )
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setGateBusy(false)
+    }
+  }
+
   const submitRevision = (): void => {
     if (canvas === undefined || revision.trim() === '') return
     openRevisionSession(
@@ -338,7 +365,14 @@ export function HermodCanvas(
               onAssign={(slotId, chipId) => void assign(slotId, chipId)}
             />
           ) : (
-            <StagePlaceholder stage={current} />
+            <ExecutorBoard
+              key={current.id}
+              stage={current}
+              canvas={canvas}
+              outcome={gateOutcome}
+              busy={gateBusy}
+              onRun={(contract) => void runGate(current.id, contract)}
+            />
           )}
         </section>
 
@@ -530,19 +564,191 @@ function SourcingBoard({
   )
 }
 
-function StagePlaceholder({ stage }: { stage: Stage }) {
+const STAGE_HINTS: Partial<Record<CanvasStage, string[]>> = {
+  electrical: [
+    'schematicPath：KiCad 原理图（.kicad_sch），触发 ERC',
+    'boardPath：KiCad PCB（.kicad_pcb），触发 DRC',
+    'netlist / bom：本阶段必填契约字段',
+  ],
+  mechanical: [
+    'stepPath：STEP 模型（.step），触发几何/干涉检查',
+    'enclosure / mounting：本阶段必填契约字段',
+  ],
+  cross_domain: [
+    'interfaces：本阶段必填契约字段',
+    'fea / thermal：可选结构化入参；失败只产生 Warning 热点',
+  ],
+  debug: ['findings：回流结论与对策'],
+}
+
+function ExecutorBoard({
+  stage,
+  canvas,
+  outcome,
+  busy,
+  onRun,
+}: {
+  stage: Stage
+  canvas: CanvasSnapshot
+  outcome: CanvasGateOutcome | undefined
+  busy: boolean
+  onRun: (contract: Record<string, unknown>) => void
+}) {
+  const [text, setText] = useState(() => JSON.stringify(canvas.contract, null, 2))
+  const [parseError, setParseError] = useState<string | undefined>(undefined)
+
+  useEffect(() => {
+    setText(JSON.stringify(canvas.contract, null, 2))
+  }, [canvas.id, canvas.revision])
+
+  const persisted = canvas.gateReports.find((report) => report.stage === stage.id)
+  const report: GateReport | undefined =
+    outcome !== undefined && outcome.report.stage === stage.id ? outcome.report : persisted
+  const hints = STAGE_HINTS[stage.id] ?? []
+
+  const submit = (): void => {
+    try {
+      const parsed: unknown = JSON.parse(text)
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        throw new Error('契约必须是 JSON 对象')
+      }
+      setParseError(undefined)
+      onRun(parsed as Record<string, unknown>)
+    } catch (failure: unknown) {
+      setParseError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
   return (
-    <div className="hermod-placeholder">
+    <div className="hermod-executor">
       <div className="hermod-board-head">
         <h2>{stage.label}</h2>
-        <p>{stage.hint}：该阶段的画布与证据卡将在 P1/P2 接入执行器服务。</p>
+        <p>编辑契约后运行确定性门禁；Thor/Magni 结果会以证据卡持久化在画布上。</p>
       </div>
-      <div className="hermod-blocks">
-        <div className="hermod-block">模块框图</div>
-        <div className="hermod-block">执行器证据</div>
-        <div className="hermod-block">风险热点</div>
-      </div>
+      {hints.length > 0 ? (
+        <ul className="hermod-hints">
+          {hints.map((hint) => (
+            <li key={hint}>{hint}</li>
+          ))}
+        </ul>
+      ) : null}
+      <label className="hermod-contract">
+        画布契约（JSON）
+        <textarea
+          value={text}
+          spellCheck={false}
+          onChange={(event) => setText(event.target.value)}
+          rows={10}
+        />
+      </label>
+      {parseError === undefined ? null : <p className="hermod-form-error">{parseError}</p>}
+      <button
+        type="button"
+        className="hermod-button hermod-button--primary"
+        disabled={busy}
+        onClick={submit}
+      >
+        {busy ? '门禁执行中…' : '运行门禁'}
+      </button>
+
+      <section className="hermod-evidence-block" aria-label="执行器证据">
+        <header>
+          <h3>执行器证据</h3>
+          {report === undefined ? null : (
+            <span
+              className={`hermod-pill ${report.passed ? 'hermod-pill--pass' : 'hermod-pill--fail'}`}
+            >
+              {report.passed ? 'PASS' : 'FAIL'} · {report.at}
+            </span>
+          )}
+        </header>
+        {report === undefined ? (
+          <p className="hermod-evidence">
+            尚无门禁报告。填写契约（如 schematicPath / boardPath / stepPath）后运行门禁。
+          </p>
+        ) : (
+          <>
+            {report.blockingReason === undefined ? null : (
+              <p className="hermod-evidence">{report.blockingReason}</p>
+            )}
+            <div className="hermod-evidence-cards">
+              {report.checks.length === 0 ? (
+                <p className="hermod-evidence">该阶段没有执行器检查，仅通过契约门禁。</p>
+              ) : (
+                report.checks.map((check) => (
+                  <EvidenceCard
+                    key={`${check.executor}.${check.check}`}
+                    check={check}
+                  />
+                ))
+              )}
+            </div>
+            {report.evidence.length === 0 ? null : (
+              <details className="hermod-gate-evidence">
+                <summary>门禁证据（{report.evidence.length}）</summary>
+                <ul>
+                  {report.evidence.map((item, index) => (
+                    <li key={`${item.kind}.${index}`}>
+                      <strong>{item.kind}</strong> {item.detail}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
+        )}
+      </section>
     </div>
+  )
+}
+
+function EvidenceCard({ check }: { check: GateCheck }) {
+  return (
+    <article className="hermod-card" data-passed={check.passed}>
+      <header>
+        <strong>{check.tool}</strong>
+        <span
+          className={`hermod-pill ${check.passed ? 'hermod-pill--pass' : 'hermod-pill--fail'}`}
+        >
+          {check.passed ? 'PASS' : 'FAIL'}
+        </span>
+      </header>
+      <dl>
+        <div>
+          <dt>执行器</dt>
+          <dd>
+            {check.executor}/{check.check}
+          </dd>
+        </div>
+        <div>
+          <dt>库版本</dt>
+          <dd>{check.library_version}</dd>
+        </div>
+      </dl>
+      {check.errors.length === 0 ? null : (
+        <ul className="hermod-errors">
+          {check.errors.map((error, index) => (
+            <li key={`${error.code}.${index}`}>
+              <code>{error.code}</code>
+              {error.refDes === undefined ? null : <em>{error.refDes}</em>}
+              <span>{error.message}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {check.evidence.length === 0 ? null : (
+        <details>
+          <summary>证据（{check.evidence.length}）</summary>
+          <ul>
+            {check.evidence.map((item, index) => (
+              <li key={`${item.kind}.${index}`}>
+                <strong>{item.kind}</strong> {item.detail}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </article>
   )
 }
 

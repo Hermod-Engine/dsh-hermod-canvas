@@ -99,6 +99,46 @@ export interface RiskHotspot {
   createdAt: string
 }
 
+/** One executor check persisted on the canvas as evidence. */
+export interface GateCheck {
+  executor: string
+  check: string
+  tool: string
+  passed: boolean
+  library_version: string
+  errors: { code: string; message: string; refDes?: string }[]
+  evidence: { kind: string; detail: string }[]
+  details: Record<string, unknown>
+}
+
+/** Latest deterministic gate report for a stage. */
+export interface GateReport {
+  stage: CanvasStage
+  at: string
+  passed: boolean
+  blockingKind: string
+  blockingReason?: string
+  checks: GateCheck[]
+  evidence: { kind: string; detail: string }[]
+}
+
+/** Stage gate result returned by the canvas RPC. */
+export interface GateResult {
+  passed: boolean
+  stage: string
+  clarificationRequired: boolean
+  blocking: { kind: string; reason: string; missingFields?: string[] }
+  decisionNodes: DecisionNode[]
+  evidence: { kind: string; detail: string }[]
+  executorChecks: GateCheck[]
+}
+
+export interface CanvasGateOutcome {
+  result: GateResult
+  canvas: CanvasSnapshot
+  report: GateReport
+}
+
 export interface CanvasSnapshot {
   id: string
   stage: CanvasStage
@@ -108,6 +148,7 @@ export interface CanvasSnapshot {
   graph: CanvasGraph
   decisionNodes: DecisionNode[]
   riskHotspots: RiskHotspot[]
+  gateReports: GateReport[]
   createdAt: string
   updatedAt: string
 }
@@ -161,6 +202,13 @@ export interface CanvasApi {
   ): Promise<CanvasSnapshot>
   /** Preview the executor checks a module kind will trigger. */
   impact(kind: string, signal?: AbortSignal): Promise<ModuleImpactPreview>
+  /** Run the deterministic stage gate and return its persisted evidence. */
+  gate(
+    canvasId: string,
+    stage: CanvasStage,
+    contract?: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<CanvasGateOutcome>
   hotspot(
     canvasId: string,
     input: { level: RiskLevel; reason: string; target: RiskHotspot['target'] },
@@ -240,6 +288,16 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
         signal,
       ),
     impact: (kind, signal) => call('impact', { kind }, signal),
+    gate: (canvasId, stage, contract, signal) =>
+      call(
+        'gate',
+        {
+          canvasId,
+          stage,
+          ...(contract === undefined ? {} : { contract }),
+        },
+        signal,
+      ),
     hotspot: (canvasId, input, expectedRevision, signal) =>
       call(
         'hotspot',

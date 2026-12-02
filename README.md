@@ -2,7 +2,7 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（P1：接入 Heimdall）
+## 当前状态（P2：门禁与证据卡）
 
 已实现：
 
@@ -13,9 +13,10 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 - CCS 决策卡片：读取真实决策节点与 Mimir 推荐载荷（`optionId` / `tier` / `confidence` / `basis` / `downstream`），展示推荐依据与每个选项的成本/风险/下游检查；
 - 风险热点列表读取真实 `riskHotspots`；
 - 「修改提案」输入框：把自然语言请求交给 Agent（预填到新会话的 Composer），由 `hermod_revise_proposal` 应用结构化 patch；
-- 「刷新画布」重新读取 Heimdall 的权威状态。
+- 「刷新画布」重新读取 Heimdall 的权威状态；
+- 电子/机械/跨域/调试阶段画布：可编辑契约 JSON、运行真实门禁（`canvas.gate`），并按阶段展示持久化的 Thor/Magni 证据卡（PASS/FAIL、库版本、错误码、证据明细）。
 
-尚未接入：门禁执行按钮、执行器证据卡、电子/机械可视化。这些属于 P2。
+尚未接入：原理图/PCB/装配体的图形化可视化和拖拽式证据联动。
 
 ## 数据通道
 
@@ -74,5 +75,5 @@ npx @deepseek-ai/dsh@0.2.2-rc.5 --patch /tmp/hermod-canvas.cordis.yml --profile 
 
 ## 后续
 
-1. P2：门禁执行按钮、电子/机械画布与 Thor/Magni 证据卡。
+1. P3：执行器证据与画布模块的图形化联动（点击证据高亮模块/槽位）。
 2. 客户端组件测试接入 DSH 的 client test runtime。
