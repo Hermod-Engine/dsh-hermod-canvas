@@ -304,6 +304,106 @@
   color: color-mix(in srgb, CanvasText 76%, transparent);
 }
 
+.hermod-focus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #f5a524 34%, transparent);
+  background: color-mix(in srgb, #f5a524 9%, transparent);
+  font-size: 11.5px;
+}
+
+.hermod-focus strong {
+  color: color-mix(in srgb, #f5a524 88%, CanvasText 12%);
+  font-size: 10.5px;
+}
+
+.hermod-focus span {
+  color: color-mix(in srgb, CanvasText 74%, transparent);
+}
+
+.hermod-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: color-mix(in srgb, #4f7cff 88%, CanvasText 12%);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.hermod-chip[data-highlight],
+.hermod-slot[data-highlight],
+.hermod-map-slot[data-highlight] {
+  border-style: solid;
+  border-color: color-mix(in srgb, #f5a524 68%, transparent);
+  background: color-mix(in srgb, #f5a524 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #f5a524 38%, transparent);
+}
+
+.hermod-card[data-active] {
+  border-color: color-mix(in srgb, #f5a524 54%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #f5a524 28%, transparent);
+}
+
+.hermod-module-map {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hermod-module-map > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hermod-module-map h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hermod-map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.hermod-map-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px dashed color-mix(in srgb, CanvasText 20%, transparent);
+  background: color-mix(in srgb, Canvas 93%, CanvasText 2%);
+  font-size: 10.5px;
+}
+
+.hermod-map-slot > span {
+  color: color-mix(in srgb, CanvasText 54%, transparent);
+  font-size: 9.5px;
+}
+
+.hermod-map-slot strong {
+  font-size: 11.5px;
+}
+
+.hermod-map-slot small {
+  color: color-mix(in srgb, CanvasText 60%, transparent);
+  font-size: 10px;
+}
+
+.hermod-map-slot[data-filled] {
+  border-style: solid;
+}
+
 .hermod-executor {
   display: flex;
   flex-direction: column;

@@ -129,6 +129,12 @@ export function HermodCanvas(
   const [modulePreview, setModulePreview] = useState<ModuleImpactPreview | undefined>(undefined)
   const [gateOutcome, setGateOutcome] = useState<CanvasGateOutcome | undefined>(undefined)
   const [gateBusy, setGateBusy] = useState(false)
+  const [focusCheck, setFocusCheck] = useState<{ executor: string; check: string } | undefined>(
+    undefined,
+  )
+  const [impacts, setImpacts] = useState<
+    Record<string, { executor: string; check: string }[]>
+  >({})
 
   useEffect(() => {
     const controller = new AbortController()
@@ -194,6 +200,27 @@ export function HermodCanvas(
   const previewModule = async (kind: string): Promise<void> => {
     try {
       setModulePreview(await api.impact(kind))
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const focusEvidence = async (check: GateCheck): Promise<void> => {
+    if (canvas === undefined) return
+    setFocusCheck({ executor: check.executor, check: check.check })
+    const kinds = Array.from(
+      new Set([
+        ...PALETTE.map((chip) => chip.kind),
+        ...canvas.graph.modules.map((module) => module.kind),
+      ]),
+    )
+    const missing = kinds.filter((kind) => impacts[kind] === undefined)
+    if (missing.length === 0) return
+    try {
+      const entries = await Promise.all(
+        missing.map(async (kind) => [kind, (await api.impact(kind)).previews] as const),
+      )
+      setImpacts((previous) => ({ ...previous, ...Object.fromEntries(entries) }))
     } catch (failure: unknown) {
       setError(failure instanceof Error ? failure.message : String(failure))
     }
@@ -289,6 +316,17 @@ export function HermodCanvas(
   const hotspots = [...(canvas?.riskHotspots ?? [])].sort(
     (a, b) => RISK_ORDER[a.level] - RISK_ORDER[b.level],
   )
+  const highlightKinds =
+    focusCheck === undefined
+      ? []
+      : Object.entries(impacts)
+          .filter(([, previews]) =>
+            previews.some(
+              (preview) =>
+                preview.executor === focusCheck.executor && preview.check === focusCheck.check,
+            ),
+          )
+          .map(([kind]) => kind)
 
   return (
     <div className="hermod-canvas">
@@ -360,6 +398,9 @@ export function HermodCanvas(
             <SourcingBoard
               canvas={canvas}
               preview={modulePreview}
+              focus={focusCheck}
+              highlightKinds={highlightKinds}
+              onClearFocus={() => setFocusCheck(undefined)}
               onPreview={(kind) => void previewModule(kind)}
               onPreviewEnd={() => setModulePreview(undefined)}
               onAssign={(slotId, chipId) => void assign(slotId, chipId)}
@@ -371,6 +412,10 @@ export function HermodCanvas(
               canvas={canvas}
               outcome={gateOutcome}
               busy={gateBusy}
+              focus={focusCheck}
+              highlightKinds={highlightKinds}
+              onFocus={(check) => void focusEvidence(check)}
+              onShowSourcing={() => setStage('sourcing')}
               onRun={(contract) => void runGate(current.id, contract)}
             />
           )}
@@ -486,18 +531,25 @@ function RequirementForm({
 function SourcingBoard({
   canvas,
   preview,
+  focus,
+  highlightKinds,
+  onClearFocus,
   onPreview,
   onPreviewEnd,
   onAssign,
 }: {
   canvas: CanvasSnapshot
   preview: ModuleImpactPreview | undefined
+  focus: { executor: string; check: string } | undefined
+  highlightKinds: readonly string[]
+  onClearFocus: () => void
   onPreview: (kind: string) => void
   onPreviewEnd: () => void
   onAssign: (slotId: string, chipId: string) => void
 }) {
   const slots = canvas.graph.slots.length === 0 ? DEFAULT_SLOTS : canvas.graph.slots
   const assigned = new Map(canvas.graph.modules.map((module) => [module.slotId, module]))
+  const isHighlighted = (kind: string): boolean => highlightKinds.includes(kind)
 
   return (
     <div className="hermod-sourcing">
@@ -505,6 +557,21 @@ function SourcingBoard({
         <h2>选型</h2>
         <p>把模块拖入槽位；每次拖放都写入画布并触发重校验。</p>
       </div>
+      {focus === undefined ? null : (
+        <div className="hermod-focus" role="status">
+          <strong>
+            证据联动：{focus.executor}/{focus.check}
+          </strong>
+          <span>
+            {highlightKinds.length === 0
+              ? '没有模块类型映射到该检查。'
+              : `高亮 ${highlightKinds.join('、')}；共 ${highlightKinds.length} 类模块会受此证据影响。`}
+          </span>
+          <button type="button" className="hermod-link" onClick={onClearFocus}>
+            清除联动
+          </button>
+        </div>
+      )}
       <div className="hermod-palette" aria-label="模块库">
         {PALETTE.map((chip) => (
           <button
@@ -512,6 +579,7 @@ function SourcingBoard({
             type="button"
             className="hermod-chip"
             draggable
+            data-highlight={isHighlighted(chip.kind) || undefined}
             onDragStart={(event) => {
               event.dataTransfer.setData('text/hermod-module', chip.id)
               onPreview(chip.kind)
@@ -541,6 +609,7 @@ function SourcingBoard({
               key={slot.id}
               className="hermod-slot"
               data-filled={module === undefined ? undefined : true}
+              data-highlight={module === undefined ? undefined : isHighlighted(module.kind) || undefined}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
                 event.preventDefault()
@@ -586,12 +655,20 @@ function ExecutorBoard({
   canvas,
   outcome,
   busy,
+  focus,
+  highlightKinds,
+  onFocus,
+  onShowSourcing,
   onRun,
 }: {
   stage: Stage
   canvas: CanvasSnapshot
   outcome: CanvasGateOutcome | undefined
   busy: boolean
+  focus: { executor: string; check: string } | undefined
+  highlightKinds: readonly string[]
+  onFocus: (check: GateCheck) => void
+  onShowSourcing: () => void
   onRun: (contract: Record<string, unknown>) => void
 }) {
   const [text, setText] = useState(() => JSON.stringify(canvas.contract, null, 2))
@@ -632,6 +709,22 @@ function ExecutorBoard({
           ))}
         </ul>
       ) : null}
+      <ModuleMap canvas={canvas} highlightKinds={highlightKinds} />
+      {focus === undefined ? null : (
+        <div className="hermod-focus" role="status">
+          <strong>
+            证据联动：{focus.executor}/{focus.check}
+          </strong>
+          <span>
+            {highlightKinds.length === 0
+              ? '没有模块类型映射到该检查。'
+              : `高亮 ${highlightKinds.length} 类模块：${highlightKinds.join('、')}。`}
+          </span>
+          <button type="button" className="hermod-link" onClick={onShowSourcing}>
+            在选型画布中查看
+          </button>
+        </div>
+      )}
       <label className="hermod-contract">
         画布契约（JSON）
         <textarea
@@ -679,6 +772,12 @@ function ExecutorBoard({
                   <EvidenceCard
                     key={`${check.executor}.${check.check}`}
                     check={check}
+                    active={
+                      focus !== undefined &&
+                      focus.executor === check.executor &&
+                      focus.check === check.check
+                    }
+                    onFocus={onFocus}
                   />
                 ))
               )}
@@ -702,9 +801,56 @@ function ExecutorBoard({
   )
 }
 
-function EvidenceCard({ check }: { check: GateCheck }) {
+function ModuleMap({
+  canvas,
+  highlightKinds,
+}: {
+  canvas: CanvasSnapshot
+  highlightKinds: readonly string[]
+}) {
+  const slots = canvas.graph.slots.length === 0 ? DEFAULT_SLOTS : canvas.graph.slots
+  const assigned = new Map(canvas.graph.modules.map((module) => [module.slotId, module]))
+
   return (
-    <article className="hermod-card" data-passed={check.passed}>
+    <section className="hermod-module-map" aria-label="模块图">
+      <header>
+        <h3>模块图</h3>
+        <span className="hermod-pill">来自选型画布</span>
+      </header>
+      <div className="hermod-map-grid">
+        {slots.map((slot) => {
+          const module: CanvasModule | undefined = assigned.get(slot.id)
+          return (
+            <div
+              key={slot.id}
+              className="hermod-map-slot"
+              data-filled={module === undefined ? undefined : true}
+              data-highlight={
+                module === undefined ? undefined : highlightKinds.includes(module.kind) || undefined
+              }
+            >
+              <span>{slot.label}</span>
+              <strong>{module?.label ?? '空槽位'}</strong>
+              <small>{module?.detail ?? slot.accepts}</small>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+function EvidenceCard({
+  check,
+  active,
+  onFocus,
+}: {
+  check: GateCheck
+  active: boolean
+  onFocus: (check: GateCheck) => void
+}) {
+  return (
+    <article className="hermod-card" data-passed={check.passed} data-active={active || undefined}>
       <header>
         <strong>{check.tool}</strong>
         <span
@@ -712,6 +858,9 @@ function EvidenceCard({ check }: { check: GateCheck }) {
         >
           {check.passed ? 'PASS' : 'FAIL'}
         </span>
+        <button type="button" className="hermod-link" onClick={() => onFocus(check)}>
+          关联模块
+        </button>
       </header>
       <dl>
         <div>
