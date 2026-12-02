@@ -1,1 +1,68 @@
 # dsh-hermod-canvas
+
+Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
+
+## 当前状态（P0 骨架）
+
+已实现：
+
+- `main` 主面板 `hermod-canvas` 与 `sidebar.panellist` 侧栏入口；
+- 六阶段轨道（提案 / 选型 / 电子设计 / 机械设计 / 跨域校验 / 调试回流）；
+- 产品需求表单（唯一的表单入口）；
+- 模块库 → 槽位的 HTML5 拖拽；
+- CCS 决策卡片（证据、选项、Mimir 推荐标记、自由输入、点选留痕）；
+- 风险热点列表（Critical / Warning / Info）；
+- 「修改提案」输入框的 diff 预览与「应用并重新校验」占位流程。
+
+尚未接入：Heimdall 画布服务、持久化、真实门禁执行、执行器证据卡、Mimir 实时推荐。这些属于 P1/P2。
+
+## 架构
+
+| 面 | 文件 | 说明 |
+|---|---|---|
+| Host | `src/index.ts` | 仅承载插件身份；后续挂 Heimdall 画布服务 |
+| Client | `src/client/index.tsx` | 注册 `main` 与 `sidebar.panellist` 槽位 |
+| UI | `src/client/HermodCanvas.tsx` | 画布组件与本地交互状态 |
+| 样式 | `src/client/styles.css` | 构建时编译进客户端元数据 |
+| 构建 | `scripts/build.mjs` | tsc 产出 Node 面；esbuild 产出 DSH 客户端制品 |
+
+客户端制品必须调用 `window.__ModuleLoader__.load({ id, factory, meta })`，并通过注入的 `require` 解析 React 等共享模块。`scripts/build.mjs` 负责这层包装，并在构建时校验 React 没有被内联。
+
+## 开发
+
+```sh
+cd dsh-hermod-canvas
+pnpm install
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+## 本地挂载
+
+```yaml
+# /tmp/hermod-canvas.cordis.yml
+- insert:
+    - id: hermod-canvas
+      name: '/absolute/path/to/dsh-hermod-canvas/lib/index.js'
+```
+
+```sh
+npx @deepseek-ai/dsh@0.2.2-rc.5 --patch /tmp/hermod-canvas.cordis.yml --profile web --no-open
+```
+
+浏览器打开后，左侧栏出现 Hermod 图标，点击进入设计画布。
+
+## 交互约定
+
+- 画布是结构化事实源，对话只是操作入口。
+- `Accepted` / `Rejected` 状态下任何变更都打回 `Draft`，并重新校验受影响门禁。
+- 决策选项必须携带证据与来源；Mimir 只推荐 S/A 级知识。
+- 拖拽不是唯一路径：所有模块与决策都保留键盘/搜索替代入口（后续补齐）。
+
+## 后续
+
+1. P1：接入 Heimdall 画布服务（读取、修订 diff、作答、热点、门禁）。
+2. P1：真实拖拽影响预览与 Mimir 推荐载荷。
+3. P2：电子/机械画布与 Thor/Magni 证据卡。
+4. 客户端组件测试接入 DSH 的 client test runtime。
