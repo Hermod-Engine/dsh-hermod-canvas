@@ -13,6 +13,55 @@ import type { CanvasSnapshot } from '../../src/client/api.js'
 
 const NOW = '2026-12-03T00:00:00.000Z'
 
+const TREE = {
+  rootId: 'dc_root',
+  cards: [
+    {
+      id: 'dc_root',
+      parentId: null,
+      kind: 'function' as const,
+      title: '功能：便携式环境监测器',
+      contract: { requirement: { name: '便携式环境监测器' } },
+      ports: [],
+      status: 'Proposed' as const,
+      order: 0,
+    },
+    {
+      id: 'dc_power',
+      parentId: 'dc_root',
+      kind: 'function' as const,
+      title: '供电与能源',
+      contract: {},
+      ports: [{ id: 'power-out', kind: 'power' as const, direction: 'out' as const }],
+      status: 'Proposed' as const,
+      order: 0,
+    },
+    {
+      id: 'dc_mcu',
+      parentId: 'dc_root',
+      kind: 'function' as const,
+      title: '主控单元',
+      summary: '负责采集与调度',
+      contract: {},
+      ports: [{ id: 'power-in', kind: 'power' as const, direction: 'in' as const }],
+      status: 'Proposed' as const,
+      order: 1,
+    },
+  ],
+  edges: [
+    {
+      id: 'de_power',
+      from: 'dc_power',
+      to: 'dc_mcu',
+      kind: 'provides' as const,
+      fromPort: 'power-out',
+      toPort: 'power-in',
+      label: '5V',
+    },
+  ],
+  source: { name: '便携式环境监测器' },
+}
+
 function snapshot(overrides: Partial<CanvasSnapshot> = {}): CanvasSnapshot {
   return {
     id: 'cv_1',
@@ -184,6 +233,13 @@ function makeRpc(canvas: CanvasSnapshot): FakeRpc {
               },
             ],
           }
+        case 'canvas.tree.propose':
+          return { ok: true, value: { ...canvas, revision: canvas.revision + 1, tree: TREE } }
+        case 'canvas.tree.move':
+        case 'canvas.tree.connect':
+        case 'canvas.tree.disconnect':
+        case 'canvas.tree.card.status':
+          return { ok: true, value: canvas }
         case 'canvas.get':
         case 'canvas.answer':
         case 'canvas.assign':
@@ -293,6 +349,37 @@ describe('Hermod canvas panel', () => {
     return { view, fake }
   }
 
+  function transfer(): DataTransfer {
+    const data = new Map<string, string>()
+    return {
+      setData: (key: string, value: string) => void data.set(key, value),
+      getData: (key: string) => data.get(key) ?? '',
+      effectAllowed: '',
+      dropEffect: '',
+      files: [],
+    } as unknown as DataTransfer
+  }
+
+  async function openTree(view: SlotView<'main'>, fake: FakeRpc) {
+    fireEvent.click(view.view.getByText('设计树'))
+    await waitFor(() => {
+      expect(view.view.getByText('生成工程建议树')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('生成工程建议树'))
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-tree-card').length).toBe(3)
+    })
+    expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.tree.propose')
+  }
+
+  function cardButton(view: SlotView<'main'>, title: string): Element {
+    const card = [...view.container.querySelectorAll('.hermod-tree-card')].find(
+      (element) => element.querySelector('strong')?.textContent === title,
+    )
+    if (card === undefined) throw new Error(`missing card ${title}`)
+    return card
+  }
+
   it('renders the live canvas, Mimir recommendation and risk hotspots', async () => {
     const { view, fake } = await mountPanel(snapshot())
 
@@ -389,6 +476,137 @@ describe('Hermod canvas panel', () => {
       expect(view.container.querySelectorAll('.hermod-svg-pin-hit')).toHaveLength(1)
     })
     expect(view.container.querySelector('.hermod-card[data-active]')).not.toBeNull()
+  })
+
+  it('generates and inspects the read-only design tree', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+
+    fireEvent.click(view.view.getByText('设计树'))
+    await waitFor(() => {
+      expect(view.view.getByText('生成工程建议树')).toBeTruthy()
+    })
+
+    fireEvent.click(view.view.getByText('生成工程建议树'))
+    await waitFor(() => {
+      expect(view.view.getAllByText('功能：便携式环境监测器').length).toBeGreaterThan(0)
+    })
+    expect(view.view.getByText('供电与能源')).toBeTruthy()
+    expect(view.view.getByText('主控单元')).toBeTruthy()
+    expect(view.container.querySelector('.hermod-tree-head')?.textContent).toContain(
+      '3 张功能卡 · 1 条连接',
+    )
+    expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.tree.propose')
+
+    fireEvent.click(view.view.getByText('主控单元'))
+    await waitFor(() => {
+      const detail = view.container.querySelector('.hermod-tree-detail')
+      expect(detail?.textContent).toContain('负责采集与调度')
+      expect(detail?.textContent).toContain('供电与能源 · power-out → 主控单元 · power-in')
+    })
+  })
+
+  it('moves tree cards by drag and drop', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    await openTree(view, fake)
+
+    const data = transfer()
+    fireEvent.dragStart(cardButton(view, '主控单元'), { dataTransfer: data })
+    fireEvent.dragOver(cardButton(view, '供电与能源'), { dataTransfer: data })
+    fireEvent.drop(cardButton(view, '供电与能源'), { dataTransfer: data })
+
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.tree.move')
+    })
+    const call = fake.calls.find((entry) => entry.endpoint === 'canvas.tree.move')
+    expect(call?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      cardId: 'dc_mcu',
+      parentId: 'dc_power',
+    })
+  })
+
+  it('connects ports by dragging them onto a target card', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    await openTree(view, fake)
+
+    fireEvent.click(view.view.getByText('供电与能源'))
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-tree-ports code')?.textContent).toBe(
+        'power-out',
+      )
+    })
+    const port = view.container.querySelector('.hermod-tree-ports li')!
+    const data = transfer()
+    fireEvent.dragStart(port, { dataTransfer: data })
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-tree-card[data-drop]')).not.toBeNull()
+    })
+    fireEvent.drop(cardButton(view, '主控单元'), { dataTransfer: data })
+
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.tree.connect')
+    })
+    const call = fake.calls.find((entry) => entry.endpoint === 'canvas.tree.connect')
+    expect(call?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      from: 'dc_power',
+      to: 'dc_mcu',
+      kind: 'provides',
+      fromPort: 'power-out',
+      toPort: 'power-in',
+    })
+  })
+
+  it('accepts a card and shows its readiness blockers', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    await openTree(view, fake)
+
+    fireEvent.click(view.view.getByText('主控单元'))
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-tree-readiness')?.textContent).toContain(
+        '等待父卡片「功能：便携式环境监测器」接受',
+      )
+    })
+
+    fireEvent.click(view.view.getByText('接受建议'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.tree.card.status')
+    })
+    const call = fake.calls.find((entry) => entry.endpoint === 'canvas.tree.card.status')
+    expect(call?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      cardId: 'dc_mcu',
+      status: 'Accepted',
+    })
+  })
+
+  it('disconnects a tree connection from the inspector', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    await openTree(view, fake)
+
+    fireEvent.click(view.view.getByText('供电与能源'))
+    fireEvent.click(view.view.getByText('断开'))
+
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.tree.disconnect')
+    })
+    const call = fake.calls.find((entry) => entry.endpoint === 'canvas.tree.disconnect')
+    expect(call?.payload).toMatchObject({ canvasId: 'cv_1', edgeId: 'de_power' })
   })
 
   it('locates a DRC pad on its schematic pin', async () => {

@@ -226,6 +226,75 @@ export interface CanvasSchematicOutcome {
   pins: CanvasSchematicPin[]
 }
 
+export type DesignCardKind =
+  | 'function'
+  | 'interface'
+  | 'selection'
+  | 'electrical'
+  | 'mechanical'
+  | 'code'
+  | 'test'
+  | 'risk'
+
+export type DesignCardStatus =
+  | 'Proposed'
+  | 'Accepted'
+  | 'Ready'
+  | 'InDesign'
+  | 'Designed'
+  | 'Verified'
+  | 'Frozen'
+  | 'Blocked'
+  | 'Rejected'
+  | 'Reopened'
+
+export type DesignPortKind = 'power' | 'data' | 'mechanical'
+export type DesignPortDirection = 'in' | 'out' | 'bidir'
+export type DesignEdgeKind = 'depends' | 'provides' | 'interface' | 'mechanical'
+
+export interface DesignCardPort {
+  id: string
+  kind: DesignPortKind
+  direction: DesignPortDirection
+  label?: string
+}
+
+export interface DesignCard {
+  id: string
+  parentId: string | null
+  kind: DesignCardKind
+  title: string
+  summary?: string
+  contract: Record<string, unknown>
+  ports: DesignCardPort[]
+  status: DesignCardStatus
+  order: number
+}
+
+export interface DesignTreeEdge {
+  id: string
+  from: string
+  to: string
+  kind: DesignEdgeKind
+  fromPort?: string
+  toPort?: string
+  label?: string
+}
+
+export interface DesignTree {
+  rootId: string
+  cards: DesignCard[]
+  edges: DesignTreeEdge[]
+  source?: {
+    name?: string
+    form?: string
+    power?: string
+    interfaces?: string
+    environment?: string
+    cost?: string
+  }
+}
+
 export interface CanvasSnapshot {
   id: string
   stage: CanvasStage
@@ -236,6 +305,8 @@ export interface CanvasSnapshot {
   decisionNodes: DecisionNode[]
   riskHotspots: RiskHotspot[]
   gateReports: GateReport[]
+  /** Engineering suggestion tree; absent until the proposal is decomposed. */
+  tree?: DesignTree
   createdAt: string
   updatedAt: string
 }
@@ -265,6 +336,45 @@ export interface CanvasApi {
       contract?: Record<string, unknown>
       graph?: CanvasGraph
     },
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  /** Generate or replace the engineering suggestion tree from the proposal. */
+  proposeTree(
+    canvasId: string,
+    proposal?: Record<string, unknown>,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  moveTreeCard(
+    canvasId: string,
+    input: { cardId: string; parentId: string; index?: number },
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  connectTreeCards(
+    canvasId: string,
+    input: {
+      from: string
+      to: string
+      kind: DesignEdgeKind
+      fromPort?: string
+      toPort?: string
+      label?: string
+    },
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  disconnectTreeEdge(
+    canvasId: string,
+    edgeId: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  setTreeCardStatus(
+    canvasId: string,
+    cardId: string,
+    status: DesignCardStatus,
+    expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<CanvasSnapshot>
   revise(
@@ -352,6 +462,57 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
     list: (signal) => call('list', {}, signal),
     get: (canvasId, signal) => call('get', { canvasId }, signal),
     open: (input, signal) => call('open', input, signal),
+    proposeTree: (canvasId, proposal, expectedRevision, signal) =>
+      call(
+        'tree.propose',
+        {
+          canvasId,
+          ...(proposal === undefined ? {} : { proposal }),
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    moveTreeCard: (canvasId, input, expectedRevision, signal) =>
+      call(
+        'tree.move',
+        {
+          canvasId,
+          ...input,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    connectTreeCards: (canvasId, input, expectedRevision, signal) =>
+      call(
+        'tree.connect',
+        {
+          canvasId,
+          ...input,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    disconnectTreeEdge: (canvasId, edgeId, expectedRevision, signal) =>
+      call(
+        'tree.disconnect',
+        {
+          canvasId,
+          edgeId,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    setTreeCardStatus: (canvasId, cardId, status, expectedRevision, signal) =>
+      call(
+        'tree.card.status',
+        {
+          canvasId,
+          cardId,
+          status,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
     revise: (canvasId, patch, expectedRevision, signal) =>
       call(
         'revise',

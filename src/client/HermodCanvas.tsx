@@ -31,6 +31,14 @@ import type {
   CanvasSnapshot,
   CanvasStage,
   DecisionNode,
+  DesignCard,
+  DesignCardKind,
+  DesignCardStatus,
+  DesignEdgeKind,
+  DesignPortDirection,
+  DesignPortKind,
+  DesignTree,
+  DesignTreeEdge,
   GateCheck,
   GateReport,
   ImpactLevel,
@@ -374,6 +382,9 @@ export function HermodCanvas(
 ) {
   const { api, openRevisionSession } = props
   const [stage, setStage] = useState<StageId>('sourcing')
+  const [view, setView] = useState<'stage' | 'tree'>('stage')
+  const [treeBusy, setTreeBusy] = useState(false)
+  const [treeSelection, setTreeSelection] = useState<string | undefined>(undefined)
   const [canvas, setCanvas] = useState<CanvasSnapshot | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -468,6 +479,76 @@ export function HermodCanvas(
               .map((change) => change.path)
               .join(', ')}。画布已打回 Draft。`,
       )
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const proposeTree = async (): Promise<void> => {
+    if (canvas === undefined || treeBusy) return
+    setTreeBusy(true)
+    try {
+      const next = await api.proposeTree(canvas.id, { ...requirement }, canvas.revision)
+      applyCanvas(next)
+      setTreeSelection(next.tree?.rootId)
+      setNote(
+        `已生成工程建议树：${next.tree?.cards.length ?? 0} 张功能卡，${next.tree?.edges.length ?? 0} 条连接。`,
+      )
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setTreeBusy(false)
+    }
+  }
+
+  const moveTreeCard = async (cardId: string, parentId: string): Promise<void> => {
+    if (canvas === undefined) return
+    try {
+      const next = await api.moveTreeCard(canvas.id, { cardId, parentId }, canvas.revision)
+      applyCanvas(next)
+      setNote('设计树卡片已移动；画布已打回 Draft，受影响证据需重新运行。')
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const connectTreeCards = async (input: {
+    from: string
+    to: string
+    kind: DesignEdgeKind
+    fromPort?: string
+    toPort?: string
+  }): Promise<void> => {
+    if (canvas === undefined) return
+    try {
+      const next = await api.connectTreeCards(canvas.id, input, canvas.revision)
+      applyCanvas(next)
+      setNote('已建立设计树连接；下游就绪度与门禁证据已失效。')
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const disconnectTreeEdge = async (edgeId: string): Promise<void> => {
+    if (canvas === undefined) return
+    try {
+      const next = await api.disconnectTreeEdge(canvas.id, edgeId, canvas.revision)
+      applyCanvas(next)
+      setNote('已断开设计树连接；画布已打回 Draft。')
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const setTreeCardStatus = async (
+    cardId: string,
+    status: DesignCardStatus,
+  ): Promise<void> => {
+    if (canvas === undefined) return
+    try {
+      const next = await api.setTreeCardStatus(canvas.id, cardId, status, canvas.revision)
+      applyCanvas(next)
+      setNote(`卡片状态已更新为 ${TREE_STATUS_LABELS[status]}。`)
     } catch (failure: unknown) {
       setError(failure instanceof Error ? failure.message : String(failure))
     }
@@ -708,6 +789,22 @@ export function HermodCanvas(
           </div>
         </div>
         <div className="hermod-header-actions">
+          <div className="hermod-view-toggle" role="group" aria-label="视图">
+            <button
+              type="button"
+              data-active={view === 'stage' || undefined}
+              onClick={() => setView('stage')}
+            >
+              流程视图
+            </button>
+            <button
+              type="button"
+              data-active={view === 'tree' || undefined}
+              onClick={() => setView('tree')}
+            >
+              设计树
+            </button>
+          </div>
           <span className="hermod-pill hermod-pill--draft">
             {canvas?.state ?? 'Draft'}
           </span>
@@ -723,7 +820,8 @@ export function HermodCanvas(
       {error === undefined ? null : <p className="hermod-banner">{error}</p>}
       {note === undefined ? null : <p className="hermod-note">{note}</p>}
 
-      <div className="hermod-body">
+      <div className={`hermod-body${view === 'tree' ? ' hermod-body--tree' : ''}`}>
+        {view === 'tree' ? null : (
         <nav className="hermod-stages" aria-label="设计阶段">
           {STAGES.map((item, index) => (
             <button
@@ -741,9 +839,23 @@ export function HermodCanvas(
             </button>
           ))}
         </nav>
+        )}
 
-        <section className="hermod-board" aria-label={current.label}>
-          {loading ? (
+        <section className="hermod-board" aria-label={view === 'tree' ? '设计树' : current.label}>
+          {view === 'tree' ? (
+            <DesignTreeBoard
+              tree={canvas?.tree}
+              busy={treeBusy}
+              hasCanvas={canvas !== undefined}
+              selectedId={treeSelection}
+              onSelect={setTreeSelection}
+              onPropose={() => void proposeTree()}
+              onMove={(cardId, parentId) => void moveTreeCard(cardId, parentId)}
+              onConnect={(input) => void connectTreeCards(input)}
+              onDisconnect={(edgeId) => void disconnectTreeEdge(edgeId)}
+              onStatus={(cardId, status) => void setTreeCardStatus(cardId, status)}
+            />
+          ) : loading ? (
             <p className="hermod-empty">正在读取画布…</p>
           ) : canvas === undefined ? (
             <RequirementForm
@@ -850,6 +962,430 @@ export function HermodCanvas(
     </div>
   )
 }
+
+const TREE_KIND_LABELS: Record<DesignCardKind, string> = {
+  function: '功能',
+  interface: '接口',
+  selection: '选型',
+  electrical: '电气',
+  mechanical: '机械',
+  code: '代码',
+  test: '测试',
+  risk: '风险',
+}
+
+const TREE_STATUS_LABELS: Record<DesignCardStatus, string> = {
+  Proposed: '建议',
+  Accepted: '已接受',
+  Ready: '就绪',
+  InDesign: '设计中',
+  Designed: '已设计',
+  Verified: '已验证',
+  Frozen: '已冻结',
+  Blocked: '受阻',
+  Rejected: '已拒绝',
+  Reopened: '重开',
+}
+
+const SETTLED_CARD_STATUSES = new Set<DesignCardStatus>(['Accepted', 'Verified', 'Frozen'])
+
+interface PortDrag {
+  cardId: string
+  portId: string
+  kind: DesignPortKind
+  direction: DesignPortDirection
+}
+
+function treeReadiness(
+  tree: DesignTree,
+  cardId: string,
+): { ready: boolean; blockers: string[] } {
+  const card = tree.cards.find((entry) => entry.id === cardId)
+  if (card === undefined) return { ready: false, blockers: ['未知卡片'] }
+  const blockers: string[] = []
+  if (card.status === 'Rejected') blockers.push('卡片已拒绝')
+  if (card.parentId !== null) {
+    const parent = tree.cards.find((entry) => entry.id === card.parentId)
+    if (parent !== undefined && !SETTLED_CARD_STATUSES.has(parent.status)) {
+      blockers.push(`等待父卡片「${parent.title}」接受`)
+    }
+  }
+  for (const edge of tree.edges) {
+    if (edge.to !== cardId) continue
+    const source = tree.cards.find((entry) => entry.id === edge.from)
+    if (source !== undefined && !SETTLED_CARD_STATUSES.has(source.status)) {
+      blockers.push(`等待依赖「${source.title}」接受`)
+    }
+  }
+  return { ready: blockers.length === 0, blockers }
+}
+
+function edgeKindForPort(kind: DesignPortKind): DesignEdgeKind {
+  if (kind === 'power') return 'provides'
+  if (kind === 'data') return 'interface'
+  return 'mechanical'
+}
+
+function TreeBranch({
+  card,
+  cardsByParent,
+  selectedId,
+  onSelect,
+  onMove,
+  canDrag,
+  draggingId,
+  onDragState,
+  portDrag,
+  onDropPort,
+}: {
+  card: DesignCard
+  cardsByParent: Map<string | null, DesignCard[]>
+  selectedId: string | undefined
+  onSelect: (id: string) => void
+  onMove: (cardId: string, parentId: string) => void
+  canDrag: boolean
+  draggingId: string | undefined
+  onDragState: (id: string | undefined) => void
+  portDrag: PortDrag | undefined
+  onDropPort: (source: PortDrag, targetCardId: string) => void
+}) {
+  const children = cardsByParent.get(card.id) ?? []
+  const dropTarget =
+    (draggingId !== undefined && draggingId !== card.id) ||
+    (portDrag !== undefined && portDrag.cardId !== card.id)
+  return (
+    <li className="hermod-tree-node">
+      <button
+        type="button"
+        className="hermod-tree-card"
+        data-kind={card.kind}
+        data-status={card.status.toLowerCase()}
+        data-active={card.id === selectedId || undefined}
+        data-drop={dropTarget || undefined}
+        draggable={canDrag}
+        onDragStart={(event) => {
+          if (!canDrag) return
+          event.stopPropagation()
+          event.dataTransfer.setData('text/hermod-card', card.id)
+          event.dataTransfer.effectAllowed = 'move'
+          onDragState(card.id)
+        }}
+        onDragEnd={() => onDragState(undefined)}
+        onDragOver={(event) => {
+          if (!dropTarget) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'move'
+        }}
+        onDrop={(event) => {
+          if (!dropTarget) return
+          event.preventDefault()
+          event.stopPropagation()
+          const portPayload = event.dataTransfer.getData('text/hermod-port')
+          if (portPayload !== '') {
+            onDropPort(JSON.parse(portPayload) as PortDrag, card.id)
+            return
+          }
+          const movedId = event.dataTransfer.getData('text/hermod-card') || draggingId
+          if (movedId !== undefined && movedId !== card.id) onMove(movedId, card.id)
+          onDragState(undefined)
+        }}
+        onClick={() => onSelect(card.id)}
+      >
+        <span className="hermod-tree-kind">{TREE_KIND_LABELS[card.kind]}</span>
+        <strong>{card.title}</strong>
+        <span className="hermod-tree-status">{TREE_STATUS_LABELS[card.status]}</span>
+        {card.ports.length === 0 ? null : (
+          <small>{card.ports.length} 个端口</small>
+        )}
+      </button>
+      {children.length === 0 ? null : (
+        <ul className="hermod-tree-children">
+          {children.map((child) => (
+            <TreeBranch
+              key={child.id}
+              card={child}
+              cardsByParent={cardsByParent}
+              selectedId={selectedId}
+              onSelect={onSelect}
+              onMove={onMove}
+              canDrag
+              draggingId={draggingId}
+              onDragState={onDragState}
+              portDrag={portDrag}
+              onDropPort={onDropPort}
+            />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function DesignTreeBoard({
+  tree,
+  busy,
+  hasCanvas,
+  selectedId,
+  onSelect,
+  onPropose,
+  onMove,
+  onConnect,
+  onDisconnect,
+  onStatus,
+}: {
+  tree: DesignTree | undefined
+  busy: boolean
+  hasCanvas: boolean
+  selectedId: string | undefined
+  onSelect: (id: string) => void
+  onPropose: () => void
+  onMove: (cardId: string, parentId: string) => void
+  onConnect: (input: {
+    from: string
+    to: string
+    kind: DesignEdgeKind
+    fromPort?: string
+    toPort?: string
+  }) => void
+  onDisconnect: (edgeId: string) => void
+  onStatus: (cardId: string, status: DesignCardStatus) => void
+}) {
+  const [draggingId, setDraggingId] = useState<string | undefined>(undefined)
+  const [portDrag, setPortDrag] = useState<PortDrag | undefined>(undefined)
+
+  if (tree === undefined) {
+    return (
+      <div className="hermod-tree-board hermod-tree-board--empty">
+        <h2>工程建议树</h2>
+        <p>
+          插件会把产品提案拆成一张树形功能卡网络：父卡表示功能分解，卡片之间的连线表示供电、总线、接口与装配依赖。
+        </p>
+        <p className="hermod-tree-hint">
+          {hasCanvas
+            ? '生成后可以逐张查看功能卡、端口和连接；拖拽卡片可改父级，拖动端口可建立连接。'
+            : '请先在流程视图的提案阶段生成提案，再回到这里生成工程建议树。'}
+        </p>
+        <button
+          type="button"
+          className="hermod-button hermod-button--primary"
+          disabled={!hasCanvas || busy}
+          onClick={onPropose}
+        >
+          {busy ? '正在生成…' : '生成工程建议树'}
+        </button>
+      </div>
+    )
+  }
+
+  const cardsByParent = new Map<string | null, DesignCard[]>()
+  for (const card of tree.cards) {
+    const siblings = cardsByParent.get(card.parentId) ?? []
+    siblings.push(card)
+    cardsByParent.set(card.parentId, siblings)
+  }
+  for (const siblings of cardsByParent.values()) {
+    siblings.sort((left, right) => left.order - right.order)
+  }
+  const byId = new Map(tree.cards.map((card) => [card.id, card]))
+  const root = byId.get(tree.rootId)
+  const selected = byId.get(selectedId ?? tree.rootId) ?? root
+  const relatedEdges =
+    selected === undefined
+      ? []
+      : tree.edges.filter((edge) => edge.from === selected.id || edge.to === selected.id)
+  const titleOf = (id: string): string => byId.get(id)?.title ?? id
+  const connectPortToCard = (source: PortDrag, targetCardId: string): void => {
+    if (source.cardId === targetCardId) return
+    const target = byId.get(targetCardId)
+    if (target === undefined) return
+    const targetPort =
+      target.ports.find((port) => port.kind === source.kind && port.direction !== 'out') ??
+      target.ports.find((port) => port.kind === source.kind)
+    onConnect({
+      from: source.cardId,
+      to: targetCardId,
+      kind: edgeKindForPort(source.kind),
+      fromPort: source.portId,
+      ...(targetPort === undefined ? {} : { toPort: targetPort.id }),
+    })
+    setPortDrag(undefined)
+  }
+  const readiness = selected === undefined ? undefined : treeReadiness(tree, selected.id)
+  const canAccept = selected?.status === 'Proposed'
+  const canWithdraw = selected?.status === 'Accepted'
+  const canRestore = selected?.status === 'Rejected'
+
+  return (
+    <div className="hermod-tree-board">
+      <header className="hermod-tree-head">
+        <div>
+          <h2>工程建议树</h2>
+          <p>
+            {tree.cards.length} 张功能卡 · {tree.edges.length} 条连接 · 来源：
+            {tree.source?.name ?? '当前提案'}
+          </p>
+        </div>
+        <button type="button" className="hermod-button" disabled={busy} onClick={onPropose}>
+          {busy ? '正在生成…' : '重新生成'}
+        </button>
+      </header>
+      <div className="hermod-tree-layout">
+        <div className="hermod-tree-scroll">
+          {root === undefined ? (
+            <p className="hermod-form-error">设计树缺少根节点。</p>
+          ) : (
+            <ul className="hermod-tree">
+              <TreeBranch
+                card={root}
+                cardsByParent={cardsByParent}
+                selectedId={selected?.id}
+                onSelect={onSelect}
+                onMove={onMove}
+                canDrag={false}
+                draggingId={draggingId}
+                onDragState={setDraggingId}
+                portDrag={portDrag}
+                onDropPort={connectPortToCard}
+              />
+            </ul>
+          )}
+        </div>
+        <aside className="hermod-tree-detail" aria-label="功能卡详情">
+          {selected === undefined ? (
+            <p className="hermod-empty">选择一张功能卡查看详情。</p>
+          ) : (
+            <>
+              <div className="hermod-tree-detail-head">
+                <span className="hermod-tree-kind">{TREE_KIND_LABELS[selected.kind]}</span>
+                <strong>{selected.title}</strong>
+                <span className="hermod-tree-status">{TREE_STATUS_LABELS[selected.status]}</span>
+              </div>
+              {selected.summary === undefined ? null : <p>{selected.summary}</p>}
+              {readiness === undefined ? null : (
+                <div className="hermod-tree-readiness" data-ready={readiness.ready || undefined}>
+                  <strong>{readiness.ready ? '就绪' : '未就绪'}</strong>
+                  {readiness.blockers.map((blocker) => (
+                    <span key={blocker}>{blocker}</span>
+                  ))}
+                </div>
+              )}
+              <div className="hermod-tree-actions">
+                {canAccept ? (
+                  <>
+                    <button
+                      type="button"
+                      className="hermod-button hermod-button--primary"
+                      onClick={() => onStatus(selected.id, 'Accepted')}
+                    >
+                      接受建议
+                    </button>
+                    <button
+                      type="button"
+                      className="hermod-button"
+                      onClick={() => onStatus(selected.id, 'Rejected')}
+                    >
+                      拒绝
+                    </button>
+                  </>
+                ) : null}
+                {canWithdraw ? (
+                  <button
+                    type="button"
+                    className="hermod-button"
+                    onClick={() => onStatus(selected.id, 'Proposed')}
+                  >
+                    撤回接受
+                  </button>
+                ) : null}
+                {canRestore ? (
+                  <button
+                    type="button"
+                    className="hermod-button"
+                    onClick={() => onStatus(selected.id, 'Proposed')}
+                  >
+                    恢复建议
+                  </button>
+                ) : null}
+              </div>
+              <h3>端口</h3>
+              {selected.ports.length === 0 ? (
+                <p className="hermod-empty">没有显式端口。</p>
+              ) : (
+                <ul className="hermod-tree-ports">
+                  {selected.ports.map((port) => (
+                    <li
+                      key={port.id}
+                      draggable={port.direction !== 'in'}
+                      onDragStart={(event) => {
+                        if (port.direction === 'in') return
+                        event.stopPropagation()
+                        event.dataTransfer.setData(
+                          'text/hermod-port',
+                          JSON.stringify({
+                            cardId: selected.id,
+                            portId: port.id,
+                            kind: port.kind,
+                            direction: port.direction,
+                          }),
+                        )
+                        event.dataTransfer.effectAllowed = 'link'
+                        setPortDrag({
+                          cardId: selected.id,
+                          portId: port.id,
+                          kind: port.kind,
+                          direction: port.direction,
+                        })
+                      }}
+                      onDragEnd={() => setPortDrag(undefined)}
+                    >
+                      <code>{port.id}</code>
+                      <span>{port.kind}</span>
+                      <span>{port.direction}</span>
+                      {port.label === undefined ? null : <em>{port.label}</em>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="hermod-tree-hint">拖动本卡片的输出端口到另一张功能卡上即可建立连接。</p>
+              <h3>连接</h3>
+              {relatedEdges.length === 0 ? (
+                <p className="hermod-empty">没有跨卡连接。</p>
+              ) : (
+                <ul className="hermod-tree-edges">
+                  {relatedEdges.map((edge) => (
+                    <li key={edge.id}>
+                      <span>{edge.kind}</span>
+                      <p>
+                        {titleOf(edge.from)}
+                        {edge.fromPort === undefined ? '' : ` · ${edge.fromPort}`} →{' '}
+                        {titleOf(edge.to)}
+                        {edge.toPort === undefined ? '' : ` · ${edge.toPort}`}
+                      </p>
+                      {edge.label === undefined ? null : <em>{edge.label}</em>}
+                      <button
+                        type="button"
+                        className="hermod-tree-edge-remove"
+                        onClick={() => onDisconnect(edge.id)}
+                      >
+                        断开
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <h3>卡片契约</h3>
+              <pre className="hermod-tree-contract">{JSON.stringify(selected.contract, null, 2)}</pre>
+            </>
+          )}
+        </aside>
+      </div>
+      <p className="hermod-tree-hint">
+        拖拽卡片到另一张卡片可改父级；拖动端口可建立供电/数据/机械连接；接受卡片后，下游满足依赖的卡片会显示为就绪。
+      </p>
+    </div>
+  )
+}
+
 
 function RequirementForm({
   value,

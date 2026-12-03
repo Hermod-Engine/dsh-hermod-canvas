@@ -1162,3 +1162,345 @@
     grid-template-columns: 1fr;
   }
 }
+
+.hermod-view-toggle {
+  display: flex;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.hermod-view-toggle button {
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hermod-view-toggle button[data-active] {
+  background: color-mix(in srgb, #4f7cff 20%, transparent);
+  color: color-mix(in srgb, #4f7cff 88%, CanvasText 12%);
+  font-weight: 600;
+}
+
+.hermod-body--tree {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+.hermod-tree-board {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+}
+
+.hermod-tree-board--empty {
+  align-items: flex-start;
+  justify-content: center;
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+.hermod-tree-board--empty h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.hermod-tree-board--empty p {
+  margin: 0;
+  color: color-mix(in srgb, CanvasText 72%, transparent);
+}
+
+.hermod-tree-hint {
+  margin: 0;
+  color: color-mix(in srgb, CanvasText 54%, transparent);
+  font-size: 11.5px;
+}
+
+.hermod-tree-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hermod-tree-head h2 {
+  margin: 0 0 3px;
+  font-size: 16px;
+}
+
+.hermod-tree-head p {
+  margin: 0;
+  color: color-mix(in srgb, CanvasText 58%, transparent);
+  font-size: 11.5px;
+}
+
+.hermod-tree-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+
+.hermod-tree-scroll,
+.hermod-tree-detail {
+  overflow: auto;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, CanvasText 9%, transparent);
+  background: color-mix(in srgb, Canvas 88%, CanvasText 2%);
+}
+
+.hermod-tree,
+.hermod-tree-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hermod-tree-children {
+  margin-left: 12px;
+  padding-left: 10px;
+  border-left: 1px dashed color-mix(in srgb, CanvasText 16%, transparent);
+}
+
+.hermod-tree-node {
+  margin: 4px 0;
+}
+
+.hermod-tree-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
+  background: color-mix(in srgb, Canvas 92%, CanvasText 3%);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hermod-tree-card:hover {
+  border-color: color-mix(in srgb, #4f7cff 34%, transparent);
+}
+
+.hermod-tree-card[data-active] {
+  border-color: color-mix(in srgb, #4f7cff 52%, transparent);
+  background: color-mix(in srgb, #4f7cff 12%, transparent);
+}
+
+.hermod-tree-kind {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #4f7cff 16%, transparent);
+  color: color-mix(in srgb, #4f7cff 82%, CanvasText 18%);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hermod-tree-card[data-kind='mechanical'] .hermod-tree-kind {
+  background: color-mix(in srgb, #2fbf71 16%, transparent);
+  color: color-mix(in srgb, #2fbf71 80%, CanvasText 20%);
+}
+
+.hermod-tree-card[data-kind='code'] .hermod-tree-kind,
+.hermod-tree-card[data-kind='test'] .hermod-tree-kind {
+  background: color-mix(in srgb, #f5a524 16%, transparent);
+  color: color-mix(in srgb, #f5a524 82%, CanvasText 18%);
+}
+
+.hermod-tree-card strong {
+  font-size: 12.5px;
+}
+
+.hermod-tree-card small {
+  color: color-mix(in srgb, CanvasText 52%, transparent);
+  font-size: 10.5px;
+}
+
+.hermod-tree-status {
+  margin-left: auto;
+  color: color-mix(in srgb, CanvasText 58%, transparent);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.hermod-tree-detail h3 {
+  margin: 14px 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, CanvasText 56%, transparent);
+}
+
+.hermod-tree-detail-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hermod-tree-detail-head strong {
+  font-size: 14px;
+}
+
+.hermod-tree-detail p {
+  margin: 8px 0 0;
+  color: color-mix(in srgb, CanvasText 70%, transparent);
+  font-size: 12px;
+}
+
+.hermod-tree-ports,
+.hermod-tree-edges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hermod-tree-ports li,
+.hermod-tree-edges li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: color-mix(in srgb, CanvasText 4%, transparent);
+  font-size: 11px;
+}
+
+.hermod-tree-ports code {
+  font-size: 10.5px;
+}
+
+.hermod-tree-ports span,
+.hermod-tree-edges span {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, CanvasText 8%, transparent);
+  font-size: 10px;
+}
+
+.hermod-tree-ports em,
+.hermod-tree-edges em {
+  color: color-mix(in srgb, CanvasText 54%, transparent);
+  font-size: 10.5px;
+}
+
+.hermod-tree-edges p {
+  margin: 0;
+  flex: 1 1 100%;
+  font-size: 11px;
+}
+
+.hermod-tree-contract {
+  margin: 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, CanvasText 5%, transparent);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 1100px) {
+  .hermod-body--tree {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hermod-tree-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hermod-tree-card[draggable='true'] {
+  cursor: grab;
+}
+
+.hermod-tree-card[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.hermod-tree-card[data-drop] {
+  border-color: color-mix(in srgb, #2fbf71 60%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, #2fbf71 22%, transparent);
+}
+
+.hermod-tree-ports li[draggable='true'] {
+  cursor: grab;
+}
+
+.hermod-tree-ports li[data-drop] {
+  outline: 2px solid color-mix(in srgb, #2fbf71 50%, transparent);
+  outline-offset: 1px;
+}
+
+.hermod-tree-readiness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #f5a524 10%, transparent);
+  font-size: 10.5px;
+}
+
+.hermod-tree-readiness strong {
+  color: color-mix(in srgb, #f5a524 84%, CanvasText 16%);
+}
+
+.hermod-tree-readiness[data-ready] {
+  background: color-mix(in srgb, #2fbf71 12%, transparent);
+}
+
+.hermod-tree-readiness[data-ready] strong {
+  color: color-mix(in srgb, #2fbf71 84%, CanvasText 16%);
+}
+
+.hermod-tree-readiness span {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, CanvasText 6%, transparent);
+  color: color-mix(in srgb, CanvasText 62%, transparent);
+}
+
+.hermod-tree-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.hermod-tree-actions .hermod-button {
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+.hermod-tree-edge-remove {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+  background: transparent;
+  color: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.hermod-tree-edge-remove:hover {
+  border-color: color-mix(in srgb, #e5484d 40%, transparent);
+  color: color-mix(in srgb, #e5484d 80%, CanvasText 20%);
+}
