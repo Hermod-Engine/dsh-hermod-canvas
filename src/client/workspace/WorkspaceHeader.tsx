@@ -23,11 +23,15 @@ export function WorkspaceHeader({
   onSearch,
   onToggleHistory,
   historyOpen,
+  onDiagnostics,
+  diagnosticsBusy,
 }: {
   projection: WorkspaceProjection | undefined
   lens: CanvasStage | 'all'
   onLens: (stage: CanvasStage | 'all') => void
   onRefresh: () => void
+  onDiagnostics: () => void
+  diagnosticsBusy: boolean
   loading: boolean
   canvases: CanvasListItem[]
   canvasId: string | undefined
@@ -68,6 +72,15 @@ export function WorkspaceHeader({
           onClick={onToggleHistory}
         >
           历史
+        </button>
+        <button
+          type="button"
+          className="hermod-button"
+          data-active={diagnosticsBusy || undefined}
+          disabled={diagnosticsBusy}
+          onClick={onDiagnostics}
+        >
+          {diagnosticsBusy ? '打包中…' : '诊断包'}
         </button>
       </div>
       <div className="hermod-lens" role="group" aria-label="阶段镜头">

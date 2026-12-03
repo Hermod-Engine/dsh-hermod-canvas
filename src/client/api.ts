@@ -544,6 +544,22 @@ export interface CanvasListItem {
   updatedAt: string
 }
 
+/** Local-only diagnostic bundle returned by `canvas.diagnostics`. */
+export interface DiagnosticsOutcome {
+  filename: string
+  bundle: {
+    format: string
+    generatedAt: string
+    canvasId: string
+    privacy: string
+    runtime: Record<string, unknown>
+    canvas: CanvasSnapshot
+    workspace: WorkspaceProjection
+    canvases: CanvasListItem[]
+    extras: Record<string, unknown>
+  }
+}
+
 export type WorkspaceNodeKind = 'product' | 'domain' | 'card' | 'artifact'
 export type DrawingArtifact =
   | 'schematic'
@@ -745,6 +761,7 @@ export interface CanvasApi {
   list(signal?: AbortSignal): Promise<CanvasListItem[]>
   get(canvasId: string, signal?: AbortSignal): Promise<CanvasSnapshot>
   workspace(canvasId: string, signal?: AbortSignal): Promise<WorkspaceProjection>
+  diagnostics(canvasId: string, signal?: AbortSignal): Promise<DiagnosticsOutcome>
   open(
     input: {
       canvasId?: string
@@ -995,6 +1012,7 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
     list: (signal) => call('list', {}, signal),
     get: (canvasId, signal) => call('get', { canvasId }, signal),
     workspace: (canvasId, signal) => call('workspace', { canvasId }, signal),
+    diagnostics: (canvasId, signal) => call('diagnostics', { canvasId }, signal),
     open: (input, signal) => call('open', input, signal),
     proposeTree: (canvasId, proposal, expectedRevision, signal) =>
       call(

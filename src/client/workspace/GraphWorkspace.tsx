@@ -111,6 +111,7 @@ export function GraphWorkspace({
   const [gateStage, setGateStage] = useState<CanvasStage | undefined>(undefined)
   const [firmwareBusy, setFirmwareBusy] = useState(false)
   const [firmwareError, setFirmwareError] = useState<string | undefined>(undefined)
+  const [diagnosticsBusy, setDiagnosticsBusy] = useState(false)
   const [decisionBusy, setDecisionBusy] = useState<string | undefined>(undefined)
   const [tabRequest, setTabRequest] = useState<
     { tab: InspectorTab; nonce: number } | undefined
@@ -616,6 +617,33 @@ export function GraphWorkspace({
     setNote('该动作暂未接入。')
   }
 
+  const runDiagnostics = (): void => {
+    if (canvas === undefined || diagnosticsBusy) return
+    if (typeof URL.createObjectURL !== 'function') {
+      setError('当前浏览器不支持本地下载诊断包。')
+      return
+    }
+    setDiagnosticsBusy(true)
+    void api
+      .diagnostics(canvas.id)
+      .then((outcome) => {
+        const blob = new Blob([JSON.stringify(outcome.bundle, null, 2)], {
+          type: 'application/json',
+        })
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = outcome.filename
+        link.rel = 'noopener'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url), 0)
+        setNote(`诊断包已生成：${outcome.filename}（仅保存在本机）。`)
+        setError(undefined)
+      })
+      .catch((failure: unknown) => setError(failureMessage(failure)))
+      .finally(() => setDiagnosticsBusy(false))
+  }
+
   return (
     <div className="hermod-workspace">
       <WorkspaceHeader
@@ -630,6 +658,8 @@ export function GraphWorkspace({
         onSearch={() => setSearchOpen(true)}
         onToggleHistory={() => setHistoryOpen((value) => !value)}
         historyOpen={historyOpen}
+        onDiagnostics={runDiagnostics}
+        diagnosticsBusy={diagnosticsBusy}
         onRefresh={() => {
           if (canvas === undefined) return
           setLoading(true)
