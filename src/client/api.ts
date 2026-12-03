@@ -259,6 +259,135 @@ export interface DesignCardPort {
   label?: string
 }
 
+export interface SelectionOffer {
+  supplier: string
+  sku?: string
+  stock?: number
+  moq?: number
+  leadTimeDays?: number
+  unitPrice?: number
+  currency?: string
+  url?: string
+  retrievedAt?: string
+}
+
+export interface SelectionEvidence {
+  kind: 'datasheet' | 'distributor' | 'forum' | 'manual'
+  url?: string
+  retrievedAt?: string
+  license?: string
+  note?: string
+}
+
+export interface DesignSelection {
+  candidateId: string
+  mpn: string
+  manufacturer: string
+  selectionType: string
+  source: string
+  quantity: number
+  locked: boolean
+  rationale?: string
+  offers: SelectionOffer[]
+  evidence: SelectionEvidence[]
+  boundAt: string
+}
+
+export interface DesignAlternate {
+  candidateId: string
+  mpn: string
+  manufacturer: string
+  selectionType: string
+  source: string
+  reason?: string
+  addedAt: string
+}
+
+export interface SelectionTypeSpec {
+  id: string
+  label: string
+  category: string
+  parentId?: string
+  appliesTo: DesignCardKind[]
+  requiredAttributes: string[]
+  ports: DesignCardPort[]
+  checks: { executor: string; check: string }[]
+  bomColumns: string[]
+}
+
+export interface CanvasCandidate {
+  id: string
+  mpn: string
+  manufacturer: string
+  description?: string
+  selectionTypes: string[]
+  attributes: Record<string, unknown>
+  ports: DesignCardPort[]
+  offers: SelectionOffer[]
+  evidence: SelectionEvidence[]
+  tier: string
+  confidence: string
+  source: string
+}
+
+export interface BomRow {
+  key: string
+  mpn: string
+  manufacturer: string
+  quantity: number
+  cardIds: string[]
+  cardTitles: string[]
+  sources: string[]
+  offers: SelectionOffer[]
+  locked: boolean
+  risks: string[]
+}
+
+export interface BomMissingSelection {
+  cardId: string
+  title: string
+  selectionType: string
+}
+
+export interface BomCostTotal {
+  currency: string
+  amount: number
+}
+
+export interface BomAggregate {
+  rows: BomRow[]
+  totals: {
+    rowCount: number
+    quantity: number
+    missingSelections: number
+    riskRows: number
+    cost: BomCostTotal[]
+  }
+  missing: BomMissingSelection[]
+}
+
+export interface BomIssue {
+  code: string
+  message: string
+  cardId?: string
+  mpn?: string
+}
+
+export interface BomCompleteness {
+  passed: boolean
+  errors: BomIssue[]
+  warnings: BomIssue[]
+  aggregate: BomAggregate
+}
+
+export interface CanvasCandidateOutcome {
+  candidates: CanvasCandidate[]
+  count: number
+  contractBomRows: number
+  libraryVersion: string
+  selectionType?: string
+}
+
 export interface DesignCard {
   id: string
   parentId: string | null
@@ -269,6 +398,9 @@ export interface DesignCard {
   ports: DesignCardPort[]
   status: DesignCardStatus
   order: number
+  selectionType?: string
+  selection?: DesignSelection
+  alternates?: DesignAlternate[]
 }
 
 export interface DesignTreeEdge {
@@ -377,6 +509,55 @@ export interface CanvasApi {
     expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<CanvasSnapshot>
+  setTreeCardSelectionType(
+    canvasId: string,
+    cardId: string,
+    selectionType: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  /** Built-in selection type registry, including multi-level types. */
+  selectionTypes(signal?: AbortSignal): Promise<SelectionTypeSpec[]>
+  /** Search Mimir's LCSC-first pool, merged with the contract BOM. */
+  selectionCandidates(
+    canvasId: string,
+    input: {
+      cardId?: string
+      selectionType?: string
+      text?: string
+      mpn?: string
+      limit?: number
+    },
+    signal?: AbortSignal,
+  ): Promise<CanvasCandidateOutcome>
+  bindSelection(
+    canvasId: string,
+    cardId: string,
+    candidate: CanvasCandidate,
+    quantity?: number,
+    rationale?: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  addAlternate(
+    canvasId: string,
+    cardId: string,
+    candidate: CanvasCandidate,
+    reason?: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  removeAlternate(
+    canvasId: string,
+    cardId: string,
+    mpn: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  /** Aggregate selected parts and locked contract BOM rows. */
+  bom(canvasId: string, signal?: AbortSignal): Promise<BomAggregate>
+  /** Deterministic procurement completeness gate. */
+  bomCompleteness(canvasId: string, signal?: AbortSignal): Promise<BomCompleteness>
   revise(
     canvasId: string,
     patch: Record<string, unknown>,
@@ -509,6 +690,59 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
           canvasId,
           cardId,
           status,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    setTreeCardSelectionType: (canvasId, cardId, selectionType, expectedRevision, signal) =>
+      call(
+        'tree.card.selection-type',
+        {
+          canvasId,
+          cardId,
+          selectionType,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    selectionTypes: (signal) => call('selection.types', {}, signal),
+    selectionCandidates: (canvasId, input, signal) =>
+      call('selection.candidates', { canvasId, ...input }, signal),
+    bindSelection: (canvasId, cardId, candidate, quantity, rationale, expectedRevision, signal) =>
+      call(
+        'selection.bind',
+        {
+          canvasId,
+          cardId,
+          candidate,
+          ...(quantity === undefined ? {} : { quantity }),
+          ...(rationale === undefined ? {} : { rationale }),
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    addAlternate: (canvasId, cardId, candidate, reason, expectedRevision, signal) =>
+      call(
+        'selection.alternate',
+        {
+          canvasId,
+          cardId,
+          candidate,
+          ...(reason === undefined ? {} : { reason }),
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    bom: (canvasId, signal) => call('bom.aggregate', { canvasId }, signal),
+    bomCompleteness: (canvasId, signal) =>
+      call('bom.completeness', { canvasId }, signal),
+    removeAlternate: (canvasId, cardId, mpn, expectedRevision, signal) =>
+      call(
+        'selection.alternate.remove',
+        {
+          canvasId,
+          cardId,
+          mpn,
           ...(expectedRevision === undefined ? {} : { expectedRevision }),
         },
         signal,

@@ -24,6 +24,10 @@ import {
 } from 'three'
 import type { CanvasPanelInjected } from './api.js'
 import type {
+  BomAggregate,
+  BomCompleteness,
+  CanvasCandidate,
+  CanvasCandidateOutcome,
   CanvasGateOutcome,
   CanvasMeshOutcome,
   CanvasSchematicOutcome,
@@ -45,6 +49,7 @@ import type {
   ModuleImpactPreview,
   RiskHotspot,
   RiskLevel,
+  SelectionTypeSpec,
 } from './api.js'
 
 type StageId = CanvasStage
@@ -385,6 +390,7 @@ export function HermodCanvas(
   const [view, setView] = useState<'stage' | 'tree'>('stage')
   const [treeBusy, setTreeBusy] = useState(false)
   const [treeSelection, setTreeSelection] = useState<string | undefined>(undefined)
+  const [selectionTypes, setSelectionTypes] = useState<SelectionTypeSpec[]>([])
   const [canvas, setCanvas] = useState<CanvasSnapshot | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -441,6 +447,17 @@ export function HermodCanvas(
         if (!controller.signal.aborted) setLoading(false)
       }
     })()
+    return () => controller.abort()
+  }, [api])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void api
+      .selectionTypes(controller.signal)
+      .then((types) => {
+        if (!controller.signal.aborted) setSelectionTypes(types)
+      })
+      .catch(() => undefined)
     return () => controller.abort()
   }, [api])
 
@@ -552,6 +569,99 @@ export function HermodCanvas(
     } catch (failure: unknown) {
       setError(failure instanceof Error ? failure.message : String(failure))
     }
+  }
+
+  const setTreeSelectionType = async (
+    cardId: string,
+    selectionType: string,
+  ): Promise<void> => {
+    if (canvas === undefined) return
+    try {
+      const next = await api.setTreeCardSelectionType(
+        canvas.id,
+        cardId,
+        selectionType,
+        canvas.revision,
+      )
+      applyCanvas(next)
+      setNote(`选型类型已更新为 ${selectionType}。`)
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const searchCandidates = async (
+    cardId: string,
+    text?: string,
+  ): Promise<CanvasCandidateOutcome> => {
+    if (canvas === undefined) throw new Error('尚未创建画布。')
+    return await api.selectionCandidates(canvas.id, {
+      cardId,
+      ...(text === undefined || text.trim() === '' ? {} : { text }),
+    })
+  }
+
+  const bindCandidate = async (
+    cardId: string,
+    candidate: CanvasCandidate,
+    quantity: number,
+  ): Promise<void> => {
+    if (canvas === undefined) return
+    try {
+      const next = await api.bindSelection(
+        canvas.id,
+        cardId,
+        candidate,
+        quantity,
+        undefined,
+        canvas.revision,
+      )
+      applyCanvas(next)
+      setNote(`已绑定主选型 ${candidate.mpn}（数量 ${quantity}）。`)
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const addCandidateAlternate = async (
+    cardId: string,
+    candidate: CanvasCandidate,
+  ): Promise<void> => {
+    if (canvas === undefined) return
+    try {
+      const next = await api.addAlternate(
+        canvas.id,
+        cardId,
+        candidate,
+        '用户确认的替代料',
+        canvas.revision,
+      )
+      applyCanvas(next)
+      setNote(`已添加替代料 ${candidate.mpn}。`)
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const removeCandidateAlternate = async (cardId: string, mpn: string): Promise<void> => {
+    if (canvas === undefined) return
+    try {
+      const next = await api.removeAlternate(canvas.id, cardId, mpn, canvas.revision)
+      applyCanvas(next)
+      setNote(`已移除替代料 ${mpn}。`)
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const loadBom = async (): Promise<BomAggregate> => {
+    if (canvas === undefined) throw new Error('尚未创建画布。')
+    return await api.bom(canvas.id)
+  }
+
+  const checkBom = async (): Promise<BomCompleteness> => {
+    if (canvas === undefined) throw new Error('尚未创建画布。')
+    return await api.bomCompleteness(canvas.id)
   }
 
   const previewModule = async (kind: string): Promise<void> => {
@@ -854,6 +964,16 @@ export function HermodCanvas(
               onConnect={(input) => void connectTreeCards(input)}
               onDisconnect={(edgeId) => void disconnectTreeEdge(edgeId)}
               onStatus={(cardId, status) => void setTreeCardStatus(cardId, status)}
+              selectionTypes={selectionTypes}
+              onSelectionType={(cardId, type) => void setTreeSelectionType(cardId, type)}
+              onSearchCandidates={searchCandidates}
+              onBind={(cardId, candidate, quantity) =>
+                void bindCandidate(cardId, candidate, quantity)
+              }
+              onAlternate={(cardId, candidate) => void addCandidateAlternate(cardId, candidate)}
+              onRemoveAlternate={(cardId, mpn) => void removeCandidateAlternate(cardId, mpn)}
+              onBom={loadBom}
+              onCheckBom={checkBom}
             />
           ) : loading ? (
             <p className="hermod-empty">正在读取画布…</p>
@@ -988,6 +1108,13 @@ const TREE_STATUS_LABELS: Record<DesignCardStatus, string> = {
 }
 
 const SETTLED_CARD_STATUSES = new Set<DesignCardStatus>(['Accepted', 'Verified', 'Frozen'])
+
+const BOM_RISK_LABELS: Record<string, string> = {
+  NO_OFFER: '无报价',
+  INSUFFICIENT_STOCK: '库存不足',
+  BELOW_MOQ: '低于 MOQ',
+  LONG_LEAD_TIME: '交期过长',
+}
 
 interface PortDrag {
   cardId: string
@@ -1132,6 +1259,14 @@ function DesignTreeBoard({
   onConnect,
   onDisconnect,
   onStatus,
+  selectionTypes,
+  onSelectionType,
+  onSearchCandidates,
+  onBind,
+  onAlternate,
+  onRemoveAlternate,
+  onBom,
+  onCheckBom,
 }: {
   tree: DesignTree | undefined
   busy: boolean
@@ -1149,9 +1284,46 @@ function DesignTreeBoard({
   }) => void
   onDisconnect: (edgeId: string) => void
   onStatus: (cardId: string, status: DesignCardStatus) => void
+  selectionTypes: SelectionTypeSpec[]
+  onSelectionType: (cardId: string, type: string) => void
+  onSearchCandidates: (cardId: string, text?: string) => Promise<CanvasCandidateOutcome>
+  onBind: (cardId: string, candidate: CanvasCandidate, quantity: number) => void
+  onAlternate: (cardId: string, candidate: CanvasCandidate) => void
+  onRemoveAlternate: (cardId: string, mpn: string) => void
+  onBom: () => Promise<BomAggregate>
+  onCheckBom: () => Promise<BomCompleteness>
 }) {
   const [draggingId, setDraggingId] = useState<string | undefined>(undefined)
   const [portDrag, setPortDrag] = useState<PortDrag | undefined>(undefined)
+  const [candidateFor, setCandidateFor] = useState<string | undefined>(undefined)
+  const [candidateText, setCandidateText] = useState('')
+  const [candidateOutcome, setCandidateOutcome] = useState<
+    CanvasCandidateOutcome | undefined
+  >(undefined)
+  const [candidateBusy, setCandidateBusy] = useState(false)
+  const [candidateError, setCandidateError] = useState<string | undefined>(undefined)
+  const [quantity, setQuantity] = useState(1)
+  const [bomOpen, setBomOpen] = useState(false)
+  const [bom, setBom] = useState<BomAggregate | undefined>(undefined)
+  const [bomCheck, setBomCheck] = useState<BomCompleteness | undefined>(undefined)
+  const [bomBusy, setBomBusy] = useState(false)
+  const [bomError, setBomError] = useState<string | undefined>(undefined)
+  const selectedType = tree?.cards.find((card) => card.id === selectedId)?.selectionType
+
+  useEffect(() => {
+    setCandidateFor(undefined)
+    setCandidateOutcome(undefined)
+    setCandidateText('')
+    setCandidateError(undefined)
+    setQuantity(1)
+  }, [selectedId, selectedType])
+
+  useEffect(() => {
+    setBomOpen(false)
+    setBom(undefined)
+    setBomCheck(undefined)
+    setBomError(undefined)
+  }, [tree])
 
   if (tree === undefined) {
     return (
@@ -1214,6 +1386,49 @@ function DesignTreeBoard({
   const canAccept = selected?.status === 'Proposed'
   const canWithdraw = selected?.status === 'Accepted'
   const canRestore = selected?.status === 'Rejected'
+  const searchCandidates = async (): Promise<void> => {
+    if (selected === undefined || candidateBusy) return
+    setCandidateBusy(true)
+    setCandidateError(undefined)
+    try {
+      setCandidateOutcome(await onSearchCandidates(selected.id, candidateText))
+    } catch (failure: unknown) {
+      setCandidateError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setCandidateBusy(false)
+    }
+  }
+  const openCandidates = (): void => {
+    if (selected === undefined) return
+    setCandidateFor(selected.id)
+    setCandidateOutcome(undefined)
+    void searchCandidates()
+  }
+  const openBom = async (): Promise<void> => {
+    setBomOpen(true)
+    setBomBusy(true)
+    setBomError(undefined)
+    try {
+      setBom(await onBom())
+    } catch (failure: unknown) {
+      setBomError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setBomBusy(false)
+    }
+  }
+  const runBomCheck = async (): Promise<void> => {
+    setBomBusy(true)
+    setBomError(undefined)
+    try {
+      const result = await onCheckBom()
+      setBomCheck(result)
+      setBom(result.aggregate)
+    } catch (failure: unknown) {
+      setBomError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setBomBusy(false)
+    }
+  }
 
   return (
     <div className="hermod-tree-board">
@@ -1225,9 +1440,14 @@ function DesignTreeBoard({
             {tree.source?.name ?? '当前提案'}
           </p>
         </div>
-        <button type="button" className="hermod-button" disabled={busy} onClick={onPropose}>
-          {busy ? '正在生成…' : '重新生成'}
-        </button>
+        <div className="hermod-tree-actions">
+          <button type="button" className="hermod-button" onClick={() => void openBom()}>
+            BOM 汇总
+          </button>
+          <button type="button" className="hermod-button" disabled={busy} onClick={onPropose}>
+            {busy ? '正在生成…' : '重新生成'}
+          </button>
+        </div>
       </header>
       <div className="hermod-tree-layout">
         <div className="hermod-tree-scroll">
@@ -1307,6 +1527,196 @@ function DesignTreeBoard({
                   </button>
                 ) : null}
               </div>
+              <h3>选型</h3>
+              {selected.selectionType === undefined ? (
+                <p className="hermod-empty">此卡没有选型类型。</p>
+              ) : (
+                <>
+                  <label className="hermod-selection-type">
+                    <span>选型类型</span>
+                    <select
+                      value={selected.selectionType}
+                      onChange={(event) =>
+                        onSelectionType(selected.id, event.target.value)
+                      }
+                    >
+                      {selectionTypes.some((spec) => spec.id === selected.selectionType) ? null : (
+                        <option value={selected.selectionType}>{selected.selectionType}</option>
+                      )}
+                      {selectionTypes.map((spec) => (
+                        <option key={spec.id} value={spec.id}>
+                          {spec.label} · {spec.id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {selected.selection === undefined ? (
+                    <p className="hermod-tree-hint">尚未绑定主选型。</p>
+                  ) : (
+                    <div className="hermod-selection-primary">
+                      <div>
+                        <strong>{selected.selection.mpn}</strong>
+                        <span>{selected.selection.manufacturer}</span>
+                      </div>
+                      <p>
+                        数量 {selected.selection.quantity} · {selected.selection.source} ·{' '}
+                        {selected.selection.locked ? '已锁定' : '未锁定'}
+                      </p>
+                      {selected.selection.offers[0] === undefined ? (
+                        <p>暂无报价</p>
+                      ) : (
+                        <p>
+                          {selected.selection.offers[0].supplier}
+                          {selected.selection.offers[0].unitPrice === undefined
+                            ? ''
+                            : ` · ¥${selected.selection.offers[0].unitPrice}`}
+                          {selected.selection.offers[0].stock === undefined
+                            ? ''
+                            : ` · 库存 ${selected.selection.offers[0].stock}`}
+                        </p>
+                      )}
+                      {selected.selection.rationale === undefined ? null : (
+                        <em>{selected.selection.rationale}</em>
+                      )}
+                    </div>
+                  )}
+                  <div className="hermod-tree-actions">
+                    <button type="button" className="hermod-button" onClick={openCandidates}>
+                      查找候选
+                    </button>
+                  </div>
+                  {(selected.alternates ?? []).length === 0 ? null : (
+                    <ul className="hermod-selection-alternates">
+                      {(selected.alternates ?? []).map((alternate) => (
+                        <li key={alternate.mpn}>
+                          <div>
+                            <strong>{alternate.mpn}</strong>
+                            <span>{alternate.manufacturer}</span>
+                          </div>
+                          {alternate.reason === undefined ? null : <em>{alternate.reason}</em>}
+                          <button
+                            type="button"
+                            className="hermod-tree-edge-remove"
+                            onClick={() => onRemoveAlternate(selected.id, alternate.mpn)}
+                          >
+                            移除
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {candidateFor !== selected.id ? null : (
+                    <div className="hermod-candidates">
+                      <header>
+                        <strong>候选卡片</strong>
+                        <button
+                          type="button"
+                          className="hermod-tree-edge-remove"
+                          onClick={() => setCandidateFor(undefined)}
+                        >
+                          关闭
+                        </button>
+                      </header>
+                      <div className="hermod-candidate-search">
+                        <input
+                          value={candidateText}
+                          placeholder="按 MPN / 厂商 / 描述搜索"
+                          onChange={(event) => setCandidateText(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') void searchCandidates()
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="hermod-button"
+                          disabled={candidateBusy}
+                          onClick={() => void searchCandidates()}
+                        >
+                          {candidateBusy ? '搜索中…' : '搜索'}
+                        </button>
+                      </div>
+                      <label className="hermod-candidate-quantity">
+                        数量
+                        <input
+                          type="number"
+                          min={1}
+                          value={quantity}
+                          onChange={(event) =>
+                            setQuantity(Math.max(1, Number(event.target.value) || 1))
+                          }
+                        />
+                      </label>
+                      {candidateError === undefined ? null : (
+                        <p className="hermod-form-error">{candidateError}</p>
+                      )}
+                      {candidateOutcome === undefined ? null : (
+                        <>
+                          <p className="hermod-tree-hint">
+                            {candidateOutcome.count} 个候选 · 契约 BOM 合并{' '}
+                            {candidateOutcome.contractBomRows} 行 · 类型{' '}
+                            {candidateOutcome.selectionType ?? '未限定'}
+                          </p>
+                          <ul className="hermod-candidate-list">
+                            {candidateOutcome.candidates.map((candidate) => (
+                              <li key={candidate.id} data-tier={candidate.tier}>
+                                <div className="hermod-candidate-head">
+                                  <strong>{candidate.mpn}</strong>
+                                  <span>{candidate.manufacturer}</span>
+                                  <em>
+                                    {candidate.tier} · {candidate.confidence}
+                                  </em>
+                                </div>
+                                {candidate.description === undefined ? null : (
+                                  <p>{candidate.description}</p>
+                                )}
+                                <div className="hermod-candidate-meta">
+                                  {candidate.offers[0] === undefined ? (
+                                    <span>暂无报价</span>
+                                  ) : (
+                                    <span>
+                                      {candidate.offers[0].supplier}
+                                      {candidate.offers[0].unitPrice === undefined
+                                        ? ''
+                                        : ` · ¥${candidate.offers[0].unitPrice}`}
+                                      {candidate.offers[0].stock === undefined
+                                        ? ''
+                                        : ` · 库存 ${candidate.offers[0].stock}`}
+                                    </span>
+                                  )}
+                                  {candidate.selectionTypes.map((type) => (
+                                    <code key={type}>{type}</code>
+                                  ))}
+                                </div>
+                                <div className="hermod-candidate-actions">
+                                  <button
+                                    type="button"
+                                    className="hermod-button hermod-button--primary"
+                                    onClick={() => {
+                                      onBind(selected.id, candidate, quantity)
+                                      setCandidateFor(undefined)
+                                    }}
+                                  >
+                                    设为主选型
+                                  </button>
+                                  {selected.selection === undefined ? null : (
+                                    <button
+                                      type="button"
+                                      className="hermod-button"
+                                      onClick={() => onAlternate(selected.id, candidate)}
+                                    >
+                                      加为替代料
+                                    </button>
+                                  )}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
               <h3>端口</h3>
               {selected.ports.length === 0 ? (
                 <p className="hermod-empty">没有显式端口。</p>
@@ -1379,6 +1789,115 @@ function DesignTreeBoard({
           )}
         </aside>
       </div>
+      {bomOpen ? (
+        <section className="hermod-bom" aria-label="BOM 汇总">
+          <header>
+            <strong>BOM 汇总</strong>
+            <button
+              type="button"
+              className="hermod-button"
+              disabled={bomBusy}
+              onClick={() => void runBomCheck()}
+            >
+              {bomBusy ? '检查中…' : '采购完整性检查'}
+            </button>
+            <button
+              type="button"
+              className="hermod-tree-edge-remove"
+              onClick={() => setBomOpen(false)}
+            >
+              关闭
+            </button>
+          </header>
+          {bomError === undefined ? null : <p className="hermod-form-error">{bomError}</p>}
+          {bom === undefined ? (
+            <p className="hermod-tree-hint">{bomBusy ? '正在汇总…' : '暂无 BOM 数据。'}</p>
+          ) : (
+            <>
+              <div className="hermod-bom-totals">
+                <span>{bom.totals.rowCount} 行</span>
+                <span>数量 {bom.totals.quantity}</span>
+                <span>缺选型 {bom.totals.missingSelections}</span>
+                <span>风险 {bom.totals.riskRows}</span>
+                {bom.totals.cost.map((total) => (
+                  <span key={total.currency}>
+                    {total.currency} {total.amount}
+                  </span>
+                ))}
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>MPN</th>
+                    <th>厂商</th>
+                    <th>数量</th>
+                    <th>引用卡片</th>
+                    <th>报价</th>
+                    <th>风险</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bom.rows.map((row) => (
+                    <tr key={row.key} data-risk={row.risks.length > 0 || undefined}>
+                      <td>
+                        <strong>{row.mpn}</strong>
+                        {row.locked ? <em>锁定</em> : null}
+                      </td>
+                      <td>{row.manufacturer}</td>
+                      <td>{row.quantity}</td>
+                      <td>{row.cardTitles.length === 0 ? '契约 BOM' : row.cardTitles.join('、')}</td>
+                      <td>
+                        {row.offers[0] === undefined
+                          ? '无'
+                          : `${row.offers[0].supplier}${
+                              row.offers[0].unitPrice === undefined
+                                ? ''
+                                : ` ¥${row.offers[0].unitPrice}`
+                            }`}
+                      </td>
+                      <td>
+                        {row.risks.length === 0
+                          ? '—'
+                          : row.risks.map((risk) => BOM_RISK_LABELS[risk] ?? risk).join('、')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {bom.missing.length === 0 ? null : (
+                <ul className="hermod-bom-missing">
+                  {bom.missing.map((entry) => (
+                    <li key={entry.cardId}>
+                      缺少选型：{entry.title} · {entry.selectionType}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {bomCheck === undefined ? null : (
+                <div className="hermod-bom-check" data-passed={bomCheck.passed || undefined}>
+                  <strong>{bomCheck.passed ? '采购完整性通过' : '采购完整性未通过'}</strong>
+                  {bomCheck.errors.length + bomCheck.warnings.length === 0 ? (
+                    <span>没有发现问题。</span>
+                  ) : (
+                    <ul>
+                      {bomCheck.errors.map((issue) => (
+                        <li key={`e-${issue.code}-${issue.mpn ?? issue.cardId ?? ''}`}>
+                          error · {issue.message}
+                        </li>
+                      ))}
+                      {bomCheck.warnings.map((issue) => (
+                        <li key={`w-${issue.code}-${issue.mpn ?? issue.cardId ?? ''}`}>
+                          warning · {issue.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      ) : null}
       <p className="hermod-tree-hint">
         拖拽卡片到另一张卡片可改父级；拖动端口可建立供电/数据/机械连接；接受卡片后，下游满足依赖的卡片会显示为就绪。
       </p>

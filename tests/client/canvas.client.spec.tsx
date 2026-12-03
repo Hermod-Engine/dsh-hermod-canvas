@@ -46,6 +46,7 @@ const TREE = {
       ports: [{ id: 'power-in', kind: 'power' as const, direction: 'in' as const }],
       status: 'Proposed' as const,
       order: 1,
+      selectionType: 'compute.mcu',
     },
   ],
   edges: [
@@ -60,6 +61,46 @@ const TREE = {
     },
   ],
   source: { name: '便携式环境监测器' },
+}
+
+const CANDIDATE = {
+  id: 'lcsc_C2913203',
+  mpn: 'ESP32-S3-WROOM-1-N8R8',
+  manufacturer: 'Espressif',
+  description: 'Wi-Fi/BLE MCU module',
+  selectionTypes: ['compute.mcu'],
+  attributes: { voltageMin: 3, voltageMax: 3.6 },
+  ports: [{ id: 'power-in', kind: 'power', direction: 'in' }],
+  offers: [{ supplier: 'LCSC', stock: 1520, unitPrice: 18.5, currency: 'CNY' }],
+  evidence: [{ kind: 'datasheet', url: 'https://example.test/esp32.pdf' }],
+  tier: 'A',
+  confidence: 'medium',
+  source: 'lcsc',
+}
+
+const BOM = {
+  rows: [
+    {
+      key: 'esp32\u0000espressif',
+      mpn: 'ESP32-S3-WROOM-1-N8R8',
+      manufacturer: 'Espressif',
+      quantity: 2,
+      cardIds: ['dc_mcu'],
+      cardTitles: ['主控单元'],
+      sources: ['lcsc'],
+      offers: [{ supplier: 'LCSC', unitPrice: 18.5, currency: 'CNY', stock: 1 }],
+      locked: true,
+      risks: ['INSUFFICIENT_STOCK'],
+    },
+  ],
+  totals: {
+    rowCount: 1,
+    quantity: 2,
+    missingSelections: 1,
+    riskRows: 1,
+    cost: [{ currency: 'CNY', amount: 37 }],
+  },
+  missing: [{ cardId: 'dc_power', title: '电源输入', selectionType: 'power.input' }],
 }
 
 function snapshot(overrides: Partial<CanvasSnapshot> = {}): CanvasSnapshot {
@@ -235,6 +276,72 @@ function makeRpc(canvas: CanvasSnapshot): FakeRpc {
           }
         case 'canvas.tree.propose':
           return { ok: true, value: { ...canvas, revision: canvas.revision + 1, tree: TREE } }
+        case 'canvas.selection.types':
+          return {
+            ok: true,
+            value: [
+              {
+                id: 'compute.mcu',
+                label: '主控 MCU',
+                category: 'compute',
+                appliesTo: ['function'],
+                requiredAttributes: ['voltageMin'],
+                ports: [],
+                checks: [],
+                bomColumns: [],
+              },
+              {
+                id: 'compute.soc',
+                label: '主控 SoC',
+                category: 'compute',
+                appliesTo: ['function'],
+                requiredAttributes: ['voltageMin'],
+                ports: [],
+                checks: [],
+                bomColumns: [],
+              },
+            ],
+          }
+        case 'canvas.selection.candidates':
+          return {
+            ok: true,
+            value: {
+              candidates: [CANDIDATE],
+              count: 1,
+              contractBomRows: 0,
+              libraryVersion: 'mimir-candidates@0.1.0',
+              selectionType: 'compute.mcu',
+            },
+          }
+        case 'canvas.bom.aggregate':
+          return { ok: true, value: BOM }
+        case 'canvas.bom.completeness':
+          return {
+            ok: true,
+            value: {
+              passed: false,
+              errors: [
+                {
+                  code: 'SELECTION_MISSING',
+                  message: '功能卡「电源输入」缺少主选型（power.input）。',
+                  cardId: 'dc_power',
+                },
+              ],
+              warnings: [
+                {
+                  code: 'BOM_INSUFFICIENT_STOCK',
+                  message: 'ESP32-S3-WROOM-1-N8R8 库存低于需求数量 2。',
+                  mpn: 'ESP32-S3-WROOM-1-N8R8',
+                },
+              ],
+              aggregate: BOM,
+            },
+          }
+        case 'canvas.selection.bind':
+        case 'canvas.selection.alternate':
+        case 'canvas.selection.alternate.remove':
+        case 'canvas.tree.card.selection-type':
+          return { ok: true, value: canvas }
         case 'canvas.tree.move':
         case 'canvas.tree.connect':
         case 'canvas.tree.disconnect':
@@ -607,6 +714,89 @@ describe('Hermod canvas panel', () => {
     })
     const call = fake.calls.find((entry) => entry.endpoint === 'canvas.tree.disconnect')
     expect(call?.payload).toMatchObject({ canvasId: 'cv_1', edgeId: 'de_power' })
+  })
+
+  it('searches and binds a component candidate', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    await openTree(view, fake)
+
+    fireEvent.click(view.view.getByText('主控单元'))
+    await waitFor(() => {
+      const select = view.container.querySelector('.hermod-selection-type select')
+      expect((select as HTMLSelectElement | null)?.value).toBe('compute.mcu')
+    })
+
+    fireEvent.click(view.view.getByText('查找候选'))
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('ESP32-S3-WROOM-1-N8R8')
+      expect(view.container.textContent).toContain('契约 BOM 合并 0 行')
+    })
+
+    fireEvent.click(view.view.getByText('设为主选型'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.selection.bind')
+    })
+    const call = fake.calls.find((entry) => entry.endpoint === 'canvas.selection.bind')
+    expect(call?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      cardId: 'dc_mcu',
+      candidate: { mpn: 'ESP32-S3-WROOM-1-N8R8' },
+      quantity: 1,
+    })
+  })
+
+  it('changes a card to a more specific selection type', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    await openTree(view, fake)
+
+    fireEvent.click(view.view.getByText('主控单元'))
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-selection-type select')).not.toBeNull()
+    })
+    fireEvent.change(view.container.querySelector('.hermod-selection-type select')!, {
+      target: { value: 'compute.soc' },
+    })
+
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.tree.card.selection-type',
+      )
+    })
+    const call = fake.calls.find(
+      (entry) => entry.endpoint === 'canvas.tree.card.selection-type',
+    )
+    expect(call?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      cardId: 'dc_mcu',
+      selectionType: 'compute.soc',
+    })
+  })
+
+  it('shows the BOM rollup and runs the procurement gate', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    await openTree(view, fake)
+
+    fireEvent.click(view.view.getByText('BOM 汇总'))
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('ESP32-S3-WROOM-1-N8R8')
+      expect(view.container.textContent).toContain('库存不足')
+    })
+    expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.bom.aggregate')
+
+    fireEvent.click(view.view.getByText('采购完整性检查'))
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('采购完整性未通过')
+      expect(view.container.textContent).toContain('电源输入」缺少主选型')
+    })
   })
 
   it('locates a DRC pad on its schematic pin', async () => {
