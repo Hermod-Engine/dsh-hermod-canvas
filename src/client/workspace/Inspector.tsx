@@ -29,6 +29,7 @@ import {
 } from '../features/proposal/requirement.js'
 import { ContractPanel } from '../features/contract/ContractPanel.js'
 import { CardActions, type TreeController } from '../features/tree/CardActions.js'
+import { FirmwarePanel, type FirmwareController } from '../features/firmware/FirmwarePanel.js'
 
 const STATUS_LABELS: Record<string, string> = {
   Proposed: '待确认',
@@ -85,6 +86,7 @@ export type InspectorTab =
   | 'debug'
   | 'evidence'
   | 'decisions'
+  | 'firmware'
 
 function RequirementTab({
   contract,
@@ -133,6 +135,7 @@ export function Inspector({
   requirement,
   contract,
   tree,
+  firmware,
 }: {
   projection: WorkspaceProjection | undefined
   selectedNodeId: string | undefined
@@ -178,6 +181,7 @@ export function Inspector({
       }
     | undefined
   tree: TreeController | undefined
+  firmware: FirmwareController | undefined
 }) {
   const [tab, setTab] = useState<InspectorTab>('overview')
   useEffect(() => {
@@ -247,6 +251,7 @@ export function Inspector({
   const canEvidence =
     evidence !== undefined && (artifact !== undefined || node.refs.gateChecks.length > 0)
   const canDecisions = decisions !== undefined && node.refs.decisionIds.length > 0
+  const canFirmware = artifact === 'firmware' && firmware !== undefined
   const canRequirement = requirement !== undefined && node.kind === 'product'
   const canContract = contract !== undefined && node.kind === 'product'
   const hasTabs =
@@ -256,7 +261,8 @@ export function Inspector({
     canEvidence ||
     canDecisions ||
     canRequirement ||
-    canContract
+    canContract ||
+    canFirmware
   const contributors =
     artifact === undefined
       ? []
@@ -286,7 +292,7 @@ export function Inspector({
           >
             概览
           </button>
-          {artifact === undefined ? null : (
+          {artifact === undefined || artifact === 'firmware' ? null : (
             <button
               type="button"
               role="tab"
@@ -297,6 +303,17 @@ export function Inspector({
               图纸生成
             </button>
           )}
+          {canFirmware ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'firmware'}
+              data-active={tab === 'firmware' || undefined}
+              onClick={() => setTab('firmware')}
+            >
+              固件检查
+            </button>
+          ) : null}
           {canSelect ? (
             <button
               type="button"
@@ -376,7 +393,9 @@ export function Inspector({
           ) : null}
         </div>
       ) : null}
-      {artifact !== undefined && tab === 'drawing' ? (
+      {canFirmware && tab === 'firmware' && firmware !== undefined ? (
+        <FirmwarePanel node={node} controller={firmware} />
+      ) : artifact !== undefined && artifact !== 'firmware' && tab === 'drawing' ? (
         <DrawingPanel
           node={node}
           artifact={artifact}

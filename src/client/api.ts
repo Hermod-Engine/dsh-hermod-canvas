@@ -332,6 +332,21 @@ export interface SelectionTypeSpec {
   bomColumns: string[]
 }
 
+export interface SelectionConstraint {
+  attribute: string
+  min?: number
+  max?: number
+  equals?: string | number | boolean
+  includes?: string
+}
+
+export interface CandidateEligibility {
+  eligible: boolean
+  missingAttributes: string[]
+  missingPorts: string[]
+  unmetConstraints: { attribute: string; reason: string }[]
+}
+
 export interface CanvasCandidate {
   id: string
   mpn: string
@@ -345,6 +360,8 @@ export interface CanvasCandidate {
   tier: string
   confidence: string
   source: string
+  /** Hard-constraint result when the search is scoped to a card. */
+  eligibility?: CandidateEligibility
 }
 
 export interface BomRow {
@@ -528,14 +545,46 @@ export interface CanvasListItem {
 }
 
 export type WorkspaceNodeKind = 'product' | 'domain' | 'card' | 'artifact'
-export type WorkspaceArtifactKind =
+export type DrawingArtifact =
   | 'schematic'
   | 'pcb'
   | 'step'
   | 'mechanical-drawing'
   | 'bom'
 
-export type DrawingArtifact = WorkspaceArtifactKind
+export type WorkspaceArtifactKind = DrawingArtifact | 'firmware'
+
+export interface FirmwareManifest {
+  language: string
+  target: string
+  entry: string
+  sources: string[]
+}
+
+export interface FirmwareCheckError {
+  code: string
+  message: string
+  path?: string
+}
+
+export interface FirmwareCheckEvidence {
+  kind: 'manifest' | 'entry' | 'source' | 'config'
+  detail: string
+}
+
+export interface FirmwareCheckReport {
+  passed: boolean
+  library_version: string
+  errors: FirmwareCheckError[]
+  evidence: FirmwareCheckEvidence[]
+  manifest?: FirmwareManifest
+  checkedAt: string
+}
+
+export interface CanvasFirmwareOutcome {
+  snapshot: CanvasSnapshot
+  report: FirmwareCheckReport
+}
 
 export interface WorkspaceDrawingRecord {
   path: string
@@ -598,6 +647,8 @@ export interface WorkspaceNode {
   source?: { field: string; path: string }
   /** Persisted `contract.drawings[artifact]` record for artifact nodes. */
   drawing?: WorkspaceDrawingRecord
+  /** Persisted firmware check report for the firmware artifact. */
+  firmwareCheck?: FirmwareCheckReport
   orphaned?: boolean
   derived?: boolean
   ports: DesignCardPort[]
@@ -609,6 +660,7 @@ export interface WorkspaceNode {
   selectionType?: string
   selection?: DesignSelection
   alternates?: DesignAlternate[]
+  selectionConstraints?: SelectionConstraint[]
   missingSelection?: boolean
   badges: WorkspaceBadges
   refs: {
@@ -636,6 +688,7 @@ export type WorkspaceActionCommand =
   | { type: 'select-card'; cardId: string; tab?: string }
   | { type: 'run-gate'; stage: CanvasStage }
   | { type: 'generate-drawing'; artifact: WorkspaceArtifactKind }
+  | { type: 'check-firmware' }
   | { type: 'open-debug'; caseId: string }
   | { type: 'review-bom'; mpn?: string }
   | { type: 'propose-tree' }
@@ -785,6 +838,25 @@ export interface CanvasApi {
     expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<CanvasSnapshot>
+  setSelectionLock(
+    canvasId: string,
+    cardId: string,
+    locked: boolean,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  setSelectionConstraints(
+    canvasId: string,
+    cardId: string,
+    constraints: SelectionConstraint[],
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
+  firmwareCheck(
+    canvasId: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasFirmwareOutcome>
   /** Aggregate selected parts and locked contract BOM rows. */
   bom(canvasId: string, signal?: AbortSignal): Promise<BomAggregate>
   /** Deterministic procurement completeness gate. */
@@ -998,6 +1070,37 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
           candidate,
           ...(quantity === undefined ? {} : { quantity }),
           ...(rationale === undefined ? {} : { rationale }),
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    firmwareCheck: (canvasId, expectedRevision, signal) =>
+      call(
+        'firmware.check',
+        {
+          canvasId,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    setSelectionLock: (canvasId, cardId, locked, expectedRevision, signal) =>
+      call(
+        'selection.lock',
+        {
+          canvasId,
+          cardId,
+          locked,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    setSelectionConstraints: (canvasId, cardId, constraints, expectedRevision, signal) =>
+      call(
+        'selection.constraints',
+        {
+          canvasId,
+          cardId,
+          constraints,
           ...(expectedRevision === undefined ? {} : { expectedRevision }),
         },
         signal,

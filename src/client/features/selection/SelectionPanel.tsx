@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type {
   CanvasCandidate,
   CanvasCandidateOutcome,
+  SelectionConstraint,
   SelectionTypeSpec,
   WorkspaceNode,
 } from '../../api.js'
@@ -14,6 +15,39 @@ export interface SelectionController {
   onBind: (cardId: string, candidate: CanvasCandidate, quantity: number) => void
   onAlternate: (cardId: string, candidate: CanvasCandidate) => void
   onRemoveAlternate: (cardId: string, mpn: string) => void
+  onLock: (cardId: string, locked: boolean) => void
+  onConstraints: (cardId: string, constraints: SelectionConstraint[]) => void
+}
+
+interface ConstraintDraft {
+  min: string
+  max: string
+  equals: string
+  includes: string
+}
+
+const EMPTY_DRAFT: ConstraintDraft = { min: '', max: '', equals: '', includes: '' }
+
+function eligibilityReasons(candidate: CanvasCandidate): string[] {
+  const eligibility = candidate.eligibility
+  if (eligibility === undefined) return []
+  return [
+    ...eligibility.missingAttributes.map((attribute) => `缺少属性 ${attribute}`),
+    ...eligibility.missingPorts.map((port) => `缺少端口 ${port}`),
+    ...eligibility.unmetConstraints.map(
+      (entry) => `${entry.attribute} ${entry.reason}`,
+    ),
+  ]
+}
+
+function specFor(types: SelectionTypeSpec[], selectionType: string): SelectionTypeSpec | undefined {
+  return (
+    types.find((spec) => spec.id === selectionType) ??
+    types.find(
+      (spec) =>
+        selectionType.startsWith(`${spec.id}.`) || spec.id.startsWith(`${selectionType}.`),
+    )
+  )
 }
 
 /**
@@ -36,6 +70,22 @@ export function SelectionPanel({
   const [candidateBusy, setCandidateBusy] = useState(false)
   const [candidateError, setCandidateError] = useState<string | undefined>(undefined)
   const [quantity, setQuantity] = useState(1)
+  const [constraintDrafts, setConstraintDrafts] = useState<Record<string, ConstraintDraft>>({})
+  const [constraintNote, setConstraintNote] = useState<string | undefined>(undefined)
+
+  useEffect(() => {
+    const next: Record<string, ConstraintDraft> = {}
+    for (const entry of node.selectionConstraints ?? []) {
+      next[entry.attribute] = {
+        min: entry.min === undefined ? '' : String(entry.min),
+        max: entry.max === undefined ? '' : String(entry.max),
+        equals: entry.equals === undefined ? '' : String(entry.equals),
+        includes: entry.includes ?? '',
+      }
+    }
+    setConstraintDrafts(next)
+    setConstraintNote(undefined)
+  }, [node.id, node.selectionType, JSON.stringify(node.selectionConstraints)])
 
   useEffect(() => {
     setCandidateOpen(false)
@@ -50,6 +100,45 @@ export function SelectionPanel({
   }
   if (node.selectionType === undefined) {
     return <p className="hermod-empty">此卡没有选型类型。</p>
+  }
+
+  const spec = specFor(controller.types, node.selectionType)
+  const constraintAttributes = [
+    ...new Set([...(spec?.requiredAttributes ?? []), ...Object.keys(constraintDrafts)]),
+  ]
+  const primaryLocked = node.selection?.locked === true
+  const updateDraft = (
+    attribute: string,
+    key: keyof ConstraintDraft,
+    value: string,
+  ): void => {
+    setConstraintDrafts((previous) => ({
+      ...previous,
+      [attribute]: { ...(previous[attribute] ?? EMPTY_DRAFT), [key]: value },
+    }))
+  }
+  const saveConstraints = (): void => {
+    const constraints: SelectionConstraint[] = []
+    for (const [attribute, draft] of Object.entries(constraintDrafts)) {
+      const constraint: SelectionConstraint = { attribute }
+      const min = draft.min.trim()
+      const max = draft.max.trim()
+      if (min !== '' && Number.isFinite(Number(min))) constraint.min = Number(min)
+      if (max !== '' && Number.isFinite(Number(max))) constraint.max = Number(max)
+      if (draft.equals.trim() !== '') constraint.equals = draft.equals.trim()
+      if (draft.includes.trim() !== '') constraint.includes = draft.includes.trim()
+      if (
+        constraint.min === undefined &&
+        constraint.max === undefined &&
+        constraint.equals === undefined &&
+        constraint.includes === undefined
+      ) {
+        continue
+      }
+      constraints.push(constraint)
+    }
+    controller.onConstraints(cardId, constraints)
+    setConstraintNote(`已提交 ${constraints.length} 条约束。`)
   }
 
   const resetCandidates = (): void => {
@@ -106,6 +195,66 @@ export function SelectionPanel({
         </select>
       </label>
 
+      <section className="hermod-inspector-section hermod-selection-constraints">
+        <header>
+          <strong>选型硬约束</strong>
+          <span className="hermod-tree-hint">{constraintAttributes.length} 个属性</span>
+        </header>
+        {constraintAttributes.length === 0 ? (
+          <p className="hermod-tree-hint">此类型没有声明必需属性。</p>
+        ) : (
+          <ul>
+            {constraintAttributes.map((attribute) => {
+              const draft = constraintDrafts[attribute] ?? EMPTY_DRAFT
+              return (
+                <li key={attribute}>
+                  <code>{attribute}</code>
+                  <div className="hermod-constraint-inputs">
+                    <input
+                      placeholder="min"
+                      aria-label={`${attribute} 最小值`}
+                      value={draft.min}
+                      onChange={(event) => updateDraft(attribute, 'min', event.target.value)}
+                    />
+                    <input
+                      placeholder="max"
+                      aria-label={`${attribute} 最大值`}
+                      value={draft.max}
+                      onChange={(event) => updateDraft(attribute, 'max', event.target.value)}
+                    />
+                    <input
+                      placeholder="equals"
+                      aria-label={`${attribute} 等于`}
+                      value={draft.equals}
+                      onChange={(event) => updateDraft(attribute, 'equals', event.target.value)}
+                    />
+                    <input
+                      placeholder="includes"
+                      aria-label={`${attribute} 包含`}
+                      value={draft.includes}
+                      onChange={(event) => updateDraft(attribute, 'includes', event.target.value)}
+                    />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        <div className="hermod-tree-actions">
+          <button
+            type="button"
+            className="hermod-button"
+            disabled={controller.busy}
+            onClick={saveConstraints}
+          >
+            保存约束
+          </button>
+          {constraintNote === undefined ? null : (
+            <span className="hermod-tree-hint">{constraintNote}</span>
+          )}
+        </div>
+      </section>
+
       {node.selection === undefined ? (
         <p className="hermod-tree-hint">尚未绑定主选型。</p>
       ) : (
@@ -144,6 +293,16 @@ export function SelectionPanel({
         >
           查找候选
         </button>
+        {node.selection === undefined ? null : (
+          <button
+            type="button"
+            className="hermod-button"
+            disabled={controller.busy}
+            onClick={() => controller.onLock(cardId, !primaryLocked)}
+          >
+            {primaryLocked ? '解锁主选型' : '锁定主选型'}
+          </button>
+        )}
       </div>
 
       {(node.alternates ?? []).length === 0 ? null : (
@@ -241,10 +400,23 @@ export function SelectionPanel({
                         <code key={type}>{type}</code>
                       ))}
                     </div>
+                    {candidate.eligibility?.eligible === false ? (
+                      <p className="hermod-form-error">
+                        不满足：{eligibilityReasons(candidate).join('；')}
+                      </p>
+                    ) : null}
                     <div className="hermod-candidate-actions">
                       <button
                         type="button"
                         className="hermod-button hermod-button--primary"
+                        disabled={
+                          controller.busy ||
+                          primaryLocked ||
+                          candidate.eligibility?.eligible === false
+                        }
+                        title={
+                          primaryLocked ? '主选型已锁定，解锁后可替换' : undefined
+                        }
                         onClick={() => {
                           controller.onBind(cardId, candidate, quantity)
                           resetCandidates()
@@ -256,6 +428,9 @@ export function SelectionPanel({
                         <button
                           type="button"
                           className="hermod-button"
+                          disabled={
+                            controller.busy || candidate.eligibility?.eligible === false
+                          }
                           onClick={() => controller.onAlternate(cardId, candidate)}
                         >
                           加为替代料

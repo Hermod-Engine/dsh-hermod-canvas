@@ -3516,3 +3516,102 @@
 .hermod-graph-minimap rect[data-selected] {
   fill: color-mix(in srgb, #ff5d5d 80%, transparent);
 }
+
+/* M17-B: selection hard constraints */
+.hermod-selection-constraints ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.hermod-selection-constraints li {
+  display: grid;
+  grid-template-columns: minmax(64px, 96px) minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  font-size: 10.5px;
+}
+
+.hermod-selection-constraints code {
+  color: color-mix(in srgb, CanvasText 72%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hermod-constraint-inputs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.hermod-constraint-inputs input {
+  min-width: 0;
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  background: color-mix(in srgb, CanvasText 3%, transparent);
+  color: CanvasText;
+  font: inherit;
+  font-size: 10px;
+}
+
+.hermod-selection-constraints header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* M17-C: firmware artifact */
+.hermod-firmware-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.hermod-firmware-path {
+  display: grid;
+  gap: 4px;
+}
+
+.hermod-firmware-path input {
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  background: color-mix(in srgb, CanvasText 3%, transparent);
+  color: CanvasText;
+  font: inherit;
+  font-size: 11px;
+}
+
+.hermod-firmware-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hermod-firmware-result em {
+  color: color-mix(in srgb, CanvasText 55%, transparent);
+  font-style: normal;
+}
+
+.hermod-firmware-manifest {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 10.5px;
+}
+
+.hermod-firmware-manifest div {
+  display: flex;
+  gap: 8px;
+}
+
+.hermod-firmware-manifest dt {
+  color: color-mix(in srgb, CanvasText 55%, transparent);
+  min-width: 36px;
+}

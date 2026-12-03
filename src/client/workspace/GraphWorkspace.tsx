@@ -109,6 +109,8 @@ export function GraphWorkspace({
   const [preview, setPreview] = useState<CanvasDrawingPreview | undefined>(undefined)
   const [previewBusy, setPreviewBusy] = useState(false)
   const [gateStage, setGateStage] = useState<CanvasStage | undefined>(undefined)
+  const [firmwareBusy, setFirmwareBusy] = useState(false)
+  const [firmwareError, setFirmwareError] = useState<string | undefined>(undefined)
   const [decisionBusy, setDecisionBusy] = useState<string | undefined>(undefined)
   const [tabRequest, setTabRequest] = useState<
     { tab: InspectorTab; nonce: number } | undefined
@@ -182,6 +184,7 @@ export function GraphWorkspace({
     setDrawingTasks([])
     setDrawingError(undefined)
     setPreview(undefined)
+    setFirmwareError(undefined)
   }, [canvas?.id])
 
   const messageOf = (failure: unknown): string =>
@@ -498,6 +501,25 @@ export function GraphWorkspace({
     }
   }
 
+  const runFirmwareCheck = async (): Promise<void> => {
+    if (canvas === undefined) return
+    setFirmwareBusy(true)
+    setFirmwareError(undefined)
+    try {
+      const outcome = await api.firmwareCheck(canvas.id, canvas.revision)
+      onCanvas(outcome.snapshot)
+      setNote(
+        outcome.report.passed
+          ? '固件检查通过。'
+          : `固件检查失败：${outcome.report.errors[0]?.message ?? '存在错误。'}`,
+      )
+    } catch (failure) {
+      if (!(await handleConflict(failure))) setFirmwareError(failureMessage(failure))
+    } finally {
+      setFirmwareBusy(false)
+    }
+  }
+
   const runCheck = async (artifact: DrawingArtifact): Promise<void> => {
     if (canvas === undefined) return
     setDrawingBusy(artifact)
@@ -538,9 +560,21 @@ export function GraphWorkspace({
       selectNode(`node:card:${command.cardId}`)
       return
     }
+    if (command.type === 'check-firmware') {
+      selectNode('node:artifact:firmware')
+      setTabRequest({ tab: 'firmware', nonce: Date.now() })
+      if (projection?.nodes.some(
+        (node) => node.id === 'node:artifact:firmware' && node.source !== undefined,
+      )) {
+        void runFirmwareCheck()
+      }
+      return
+    }
     if (command.type === 'generate-drawing') {
       selectNode(`node:artifact:${command.artifact}`)
-      void generateOne(command.artifact, action.expectedRevision)
+      if (command.artifact !== 'firmware') {
+        void generateOne(command.artifact, action.expectedRevision)
+      }
       return
     }
     if (command.type === 'open-debug') {
@@ -739,6 +773,16 @@ export function GraphWorkspace({
                   }
             }
             tree={treeController}
+            firmware={
+              canvas === undefined
+                ? undefined
+                : {
+                    busy: firmwareBusy,
+                    ...(firmwareError === undefined ? {} : { error: firmwareError }),
+                    onSavePath: (path) => void applyContract({ firmwarePath: path }),
+                    onRunCheck: () => void runFirmwareCheck(),
+                  }
+            }
           />
         </div>
       )}

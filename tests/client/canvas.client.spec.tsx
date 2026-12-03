@@ -677,8 +677,30 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
         case 'canvas.selection.bind':
         case 'canvas.selection.alternate':
         case 'canvas.selection.alternate.remove':
+        case 'canvas.selection.lock':
+        case 'canvas.selection.constraints':
         case 'canvas.tree.card.selection-type':
           return { ok: true, value: canvas }
+        case 'canvas.firmware.check':
+          return {
+            ok: true,
+            value: {
+              snapshot: { ...canvas, revision: canvas.revision + 1 },
+              report: {
+                passed: true,
+                library_version: 'hermod-firmware-check@0.1.0',
+                errors: [],
+                evidence: [{ kind: 'manifest', detail: 'c · esp32-s3' }],
+                manifest: {
+                  language: 'c',
+                  target: 'esp32-s3',
+                  entry: 'src/main.c',
+                  sources: ['src/main.c'],
+                },
+                checkedAt: NOW,
+              },
+            },
+          }
         case 'canvas.tree.move':
         case 'canvas.tree.connect':
         case 'canvas.tree.disconnect':
@@ -1334,6 +1356,130 @@ describe('Hermod canvas panel', () => {
       cardId: 'dc_mcu',
       candidate: { mpn: 'ESP32-S3-WROOM-1-N8R8' },
     })
+  })
+
+  it('edits hard constraints and unlocks the primary selection', async () => {
+    const workspace = {
+      ...WORKSPACE,
+      nodes: WORKSPACE.nodes.map((node) =>
+        node.id === 'node:card:dc_mcu'
+          ? {
+              ...node,
+              missingSelection: undefined,
+              selection: {
+                candidateId: 'cand_esp32',
+                mpn: 'ESP32-S3-WROOM-1-N8R8',
+                manufacturer: 'Espressif',
+                selectionType: 'compute.mcu',
+                source: 'lcsc',
+                quantity: 1,
+                locked: true,
+                offers: [],
+                evidence: [],
+                boundAt: NOW,
+              },
+              selectionConstraints: [{ attribute: 'voltageMax', max: 3 }],
+            }
+          : node,
+      ),
+    } as typeof WORKSPACE
+    const { view, fake } = await mountPanel(snapshot(), workspace)
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+    fireEvent.click(
+      view.container.querySelector('.hermod-graph-node[data-node-id="node:card:dc_mcu"]')!,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    const selectionTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent === '选型',
+    )
+    fireEvent.click(selectionTab!)
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('选型硬约束')
+      expect(view.container.textContent).toContain('已锁定')
+    })
+    const maxInput = view.view.getByLabelText('voltageMax 最大值')
+    expect((maxInput as HTMLInputElement).value).toBe('3')
+    fireEvent.change(maxInput, { target: { value: '3.0' } })
+    fireEvent.click(view.view.getByText('保存约束'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.selection.constraints',
+      )
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.selection.constraints')?.payload,
+    ).toMatchObject({
+      canvasId: 'cv_1',
+      cardId: 'dc_mcu',
+      constraints: [{ attribute: 'voltageMax', max: 3 }],
+    })
+
+    fireEvent.click(view.view.getByText('解锁主选型'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.selection.lock')
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.selection.lock')?.payload,
+    ).toMatchObject({ canvasId: 'cv_1', cardId: 'dc_mcu', locked: false })
+  })
+
+  it('saves the firmware path and runs the manifest check from the artifact inspector', async () => {
+    const base = WORKSPACE.nodes.find((node) => node.id === 'node:artifact:schematic')!
+    const firmwareNode = {
+      ...base,
+      id: 'node:artifact:firmware',
+      title: '固件',
+      artifactKind: 'firmware' as const,
+      status: 'planned' as const,
+      source: { field: 'firmwarePath', path: '/tmp/hermod-fw' },
+    }
+    const workspace = {
+      ...WORKSPACE,
+      nodes: [...WORKSPACE.nodes, firmwareNode],
+    } as typeof WORKSPACE
+    const { view, fake } = await mountPanel(snapshot(), workspace)
+    await waitFor(() => {
+      expect(
+        view.container.querySelector('.hermod-graph-node[data-node-id="node:artifact:firmware"]'),
+      ).toBeTruthy()
+    })
+    fireEvent.click(
+      view.container.querySelector('.hermod-graph-node[data-node-id="node:artifact:firmware"]')!,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')?.textContent).toContain(
+        '固件检查',
+      )
+    })
+    const firmwareTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent === '固件检查',
+    )
+    fireEvent.click(firmwareTab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-firmware-panel')).toBeTruthy()
+    })
+    const pathInput = view.view.getByLabelText('固件项目路径')
+    fireEvent.change(pathInput, { target: { value: '/tmp/hermod-fw' } })
+    fireEvent.click(view.view.getByText('保存路径'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.revise')
+    })
+    expect(fake.calls.find((call) => call.endpoint === 'canvas.revise')?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      patch: { firmwarePath: '/tmp/hermod-fw' },
+    })
+
+    fireEvent.click(view.view.getByText('运行固件检查'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.firmware.check')
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.firmware.check')?.payload,
+    ).toMatchObject({ canvasId: 'cv_1' })
   })
 
   it('generates and previews a drawing from the artifact inspector', async () => {

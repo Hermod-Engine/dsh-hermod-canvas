@@ -2,13 +2,15 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（M16-D：统一工程图工作区与驾驶舱交互）
+## 当前状态（M17：选型硬约束与固件产物）
 
 已实现：
 
 - 工程图工作区（M16-A）：顶部新增「工程图」视图，单一层级图把 `产品 → 域 → 功能卡 → 设计产物` 四列展开；阶段镜头只做客户端筛选/着色，不调用 `open`/`gate`。左栏是工程大纲与按稳定 ID 排序的「下一动作」，中栏是 SVG 边层 + HTML `<button>` 节点的可平移/缩放画布，右栏 Inspector 展示节点/连接、端口、就绪阻塞与证据引用。
 - 图纸生成工作流（M16-B）：产物 Inspector 新增「图纸生成」标签，展示源字段与路径（`schematicPath` / `boardPath` / `stepPath|parts`）、最近生成记录、生成/重新生成、预览与检查按钮，并列出贡献卡片；底部 Dock 提供「图纸任务」队列，按 `原理图 → PCB → BOM → STEP → 机械图纸` 串行生成整套图纸，失败即停止并支持重试。预览只读（不写 revision），生成成功才把 `contract.drawings[artifact]` 写回并打回 `Draft`；机械图纸以隐藏线 SVG 内联渲染。
 - 统一工程图工作区（M16-C，已完成）：画布只剩工程图一个视图，顶部「流程视图 / 设计树」切换与经典面板已删除；`HermodCanvas.tsx` 收敛为加载器 + `GraphWorkspace`，需求、契约、修订输入全部迁入图内。Inspector 按节点类型提供「需求」「契约」「选型」「BOM 明细」「调试」「证据」「决策」「图纸生成」标签——选型复用类型下拉/候选抽屉/主选型与替代料；BOM 展示汇总、缺选型与采购完整性检查；调试支持症状提交、候选卡跳转、逐项证据确认与升级提案；证据展示 Thor/Magni 检查并可一键运行门禁、定位原理图/几何；决策支持选项、Mimir 推荐、自由文本与 `fieldValue` 写回。图内新增「图纸视图」抽屉：原理图（内联 SVG、网络/违规定位）、3D 装配（真实 STEP 网格与干涉红框/DRC 红点）、PCB 顶视，证据定位直接打开对应抽屉并聚焦标注，不再切换视图；`SchematicView`/`GeometryView`/`PcbView` 与注记辅助函数已迁至 `src/client/features/visual/`。图内卡片可直接拖拽改父级，输出端口可在 Inspector 选择目标卡片建立类型化连接并断开，卡片支持接受/拒绝/撤回；修订输入预填到 Agent 会话。真实 DSH 验证：产品节点「需求」「契约」标签写回契约并运行机械门禁（revision 24→26，`OUT_OF_ENCLOSURE` 阻断）；接受主控单元建议（Accepted）；拖拽主控单元到电源输入下（revision 27→28，`parentId` 更新）；`电源分配` 的 `5v-out` 连接 `电源输入`（revision 28→29，新增 `provides` 边）；全程无画布控制台错误。
+- 选型硬约束与锁定（M17-B，已完成）：选型标签新增「选型硬约束」编辑器（按类型的必需属性提供 min/max/equals/includes），候选卡显示 `不满足：…` 并禁用绑定，主选型支持锁定/解锁（锁定后需解锁才能替换）。真实 DSH 验证：本地候选池中 ESP32 与 RP2040 均满足 `compute.mcu` 必需属性/端口；设置 `package = QFN-56` 后 ESP32 被过滤且绑定被拒，RP2040 绑定成功并保存属性/端口快照；锁定阻止替换、解锁后可替换；`voltageMax ≤ 3` 时已绑定的 ESP32 在 BOM 中产生 `BOM_CONSTRAINT_VIOLATION` warning；UI 显示 3 个属性约束、锁定状态与不满足原因，无控制台错误。
+- 固件产物（M17-C，已完成）：工程图固定产物新增「固件」节点，Inspector 新增「固件检查」标签：编辑并保存 `firmwarePath`、运行确定性清单检查、展示 PASS/FAIL、manifest（language/target/entry）与证据列表。检查读取 `hermod.firmware.json` 并验证入口/源文件存在与路径安全，不执行构建命令；失败时产物状态为 `failed` 并生成 Critical「运行固件检查」下一动作。真实 DSH 验证：`/tmp/dsh-test/fw-project` 检查通过（5 条证据、产物 `ready`、无固件下一动作）；缺少 manifest 的项目返回 `FIRMWARE_MANIFEST_MISSING`、产物 `failed` 且生成 Critical 动作；UI 显示 PASS 与 manifest，重跑提示「固件检查通过。」，无控制台错误。
 - 升级决策执行（M17-A，已完成）：`upgrade.<cardId>` 决策卡显示结构化升级类型（供电余量/采样精度/接口保护/装配间隙/自检日志/验收项），解答后标注「已纳入本轮升级（写入卡片契约）」或「已暂缓（记录 Warning 热点）」；卡片契约由 Heimdall 确定性写入 `upgrades[]`/`acceptance[]` 或 `deferredUpgrades[]`，暂缓同时在卡片上生成 Warning 热点。真实 DSH 验证：调试通过后 apply 提升「电池与保护」供电余量（revision 4→5，Draft，`contract.upgrades` 与 `acceptance` 写入）；defer「供电与能源」验收项（`deferredUpgrades` + Warning 热点，工作区显示「1 风险」），UI 分别显示两种结果，无控制台错误。
 - 驾驶舱交互（M16-D，已完成）：顶部工作区栏提供画布切换（`canvas.list` 的确定性 `title`）、新建空白画布、搜索（`⌘K` / `Ctrl+K` / `/`）与历史抽屉。搜索按节点标题、选型 MPN、阶段/端口/门禁检查、连接与下一动作匹配并稳定排序，↑↓ 选择、Enter 打开；方向键在节点间移动，Esc 清除选择。图右下角新增缩略图，点击可平移视图；窄屏（≤980px）收起左栏，Inspector 变为顶部描边的底部面板。写操作遇到 `CANVAS_REVISION_CONFLICT` 时自动重新读取权威快照并提示重试；布局支持卡片嵌套卡片（按深度缩进），修复了拖拽改父级后子卡从图上消失的问题。真实 DSH 验证：桌面 22 节点/22 缩略块；搜索「主控单元」命中节点、域与连接，Enter 选中并与 Inspector 同步，Esc 清除；历史抽屉显示 30 条记录；新建画布后下拉出现新 ID，切回原画布恢复 22 节点；820px 宽度下左栏隐藏、Inspector 变为底部面板；无控制台错误。
 
@@ -99,7 +101,7 @@ npx @deepseek-ai/dsh@0.2.2-rc.5 --patch /tmp/hermod-canvas.cordis.yml --profile 
 
 ## 后续
 
-1. 选型矩阵与 BOM 聚合增强：卡片级候选锁定、硬约束过滤与采购完整性门禁。
-2. 实时立创 API 同步与手工候选导入（需官方凭证）。
-3. 调试升级决策 `apply` 后真正改写选型/契约。
-4. 固件产物与固件构建门禁接入工程图。
+1. 实时立创 API 同步与手工候选导入（需官方凭证）。
+2. 固件真实构建工具链门禁（当前为确定性清单检查，不执行构建）。
+3. 选型替代料策略：自动换料建议与缺货降级路径。
+4. 固件选型类型接入本地候选池与 BOM 汇总。

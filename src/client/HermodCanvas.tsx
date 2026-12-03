@@ -7,6 +7,7 @@ import type {
   CanvasPanelInjected,
   CanvasSnapshot,
   DesignCardStatus,
+  SelectionConstraint,
   UpgradeProposal,
 } from './api.js'
 import { GraphWorkspace } from './workspace/GraphWorkspace.js'
@@ -246,6 +247,25 @@ export function HermodCanvas(
     )
   }
 
+  const setSelectionLock = (cardId: string, locked: boolean): void => {
+    if (canvas === undefined) return
+    void runMutation(
+      () => api.setSelectionLock(canvas.id, cardId, locked, canvas.revision),
+      locked ? '主选型已锁定。' : '主选型已解锁。',
+    )
+  }
+
+  const setSelectionConstraints = (
+    cardId: string,
+    constraints: SelectionConstraint[],
+  ): void => {
+    if (canvas === undefined) return
+    void runMutation(
+      () => api.setSelectionConstraints(canvas.id, cardId, constraints, canvas.revision),
+      `选型约束已更新（${constraints.length} 条）。`,
+    )
+  }
+
   const reportDebug = (symptom: string): void => {
     if (canvas === undefined) return
     void (async () => {
@@ -375,6 +395,9 @@ export function HermodCanvas(
           onBind: (cardId, candidate, quantity) => bindCandidate(cardId, candidate, quantity),
           onAlternate: (cardId, candidate) => addCandidateAlternate(cardId, candidate),
           onRemoveAlternate: (cardId, mpn) => removeCandidateAlternate(cardId, mpn),
+          onLock: (cardId, locked) => setSelectionLock(cardId, locked),
+          onConstraints: (cardId, constraints) =>
+            setSelectionConstraints(cardId, constraints),
         }}
         debug={{
           upgradesByCase,
