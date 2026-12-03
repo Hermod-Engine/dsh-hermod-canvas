@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type {
+  BomAggregate,
+  BomCompleteness,
   CanvasDrawingPreview,
   DrawingArtifact,
   WorkspaceAction,
@@ -9,6 +11,14 @@ import type {
 } from '../api.js'
 import { DrawingPanel } from './DrawingPanel.js'
 import { SelectionPanel, type SelectionController } from '../features/selection/SelectionPanel.js'
+import { BomPanel } from '../features/bom/BomPanel.js'
+import { DebugPanel, type DebugController } from '../features/debug/DebugPanel.js'
+import { EvidencePanel, type EvidenceController } from '../features/evidence/EvidencePanel.js'
+import {
+  DecisionPanel,
+  type DecisionsController,
+} from '../features/decisions/DecisionPanel.js'
+import type { DecisionNode } from '../api.js'
 
 const STATUS_LABELS: Record<string, string> = {
   Proposed: '待确认',
@@ -55,6 +65,15 @@ function BadgeList({ node }: { node: WorkspaceNode }) {
   )
 }
 
+export type InspectorTab =
+  | 'overview'
+  | 'drawing'
+  | 'selection'
+  | 'bom'
+  | 'debug'
+  | 'evidence'
+  | 'decisions'
+
 export function Inspector({
   projection,
   selectedNodeId,
@@ -70,6 +89,11 @@ export function Inspector({
   onPreviewDrawing,
   onRunDrawingCheck,
   selection,
+  bom,
+  debug,
+  evidence,
+  decisions,
+  tabRequest,
 }: {
   projection: WorkspaceProjection | undefined
   selectedNodeId: string | undefined
@@ -85,11 +109,27 @@ export function Inspector({
   onPreviewDrawing: (artifact: DrawingArtifact) => void
   onRunDrawingCheck: (artifact: DrawingArtifact) => void
   selection: SelectionController
+  bom:
+    | {
+        load: () => Promise<BomAggregate>
+        check: () => Promise<BomCompleteness>
+        onSelectCard: (cardId: string) => void
+      }
+    | undefined
+  debug: DebugController | undefined
+  evidence: EvidenceController | undefined
+  decisions:
+    | { nodes: DecisionNode[]; controller: DecisionsController }
+    | undefined
+  tabRequest: { tab: InspectorTab; nonce: number } | undefined
 }) {
-  const [tab, setTab] = useState<'overview' | 'drawing' | 'selection'>('overview')
+  const [tab, setTab] = useState<InspectorTab>('overview')
   useEffect(() => {
     setTab('overview')
   }, [selectedNodeId])
+  useEffect(() => {
+    if (tabRequest !== undefined) setTab(tabRequest.tab)
+  }, [tabRequest?.nonce])
   if (projection === undefined) {
     return (
       <aside className="hermod-workspace-inspector" aria-label="检查器">
@@ -146,7 +186,13 @@ export function Inspector({
   const canSelect =
     node.cardId !== undefined &&
     (node.selectionType !== undefined || node.missingSelection === true)
-  const hasTabs = artifact !== undefined || canSelect
+  const canDebug =
+    debug !== undefined && (node.kind === 'product' || node.refs.debugCaseIds.length > 0)
+  const canEvidence =
+    evidence !== undefined && (artifact !== undefined || node.refs.gateChecks.length > 0)
+  const canDecisions = decisions !== undefined && node.refs.decisionIds.length > 0
+  const hasTabs =
+    artifact !== undefined || canSelect || canDebug || canEvidence || canDecisions
   const contributors =
     artifact === undefined
       ? []
@@ -198,6 +244,50 @@ export function Inspector({
               选型
             </button>
           ) : null}
+          {artifact === 'bom' && bom !== undefined ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'bom'}
+              data-active={tab === 'bom' || undefined}
+              onClick={() => setTab('bom')}
+            >
+              BOM 明细
+            </button>
+          ) : null}
+          {canDebug ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'debug'}
+              data-active={tab === 'debug' || undefined}
+              onClick={() => setTab('debug')}
+            >
+              调试
+            </button>
+          ) : null}
+          {canEvidence ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'evidence'}
+              data-active={tab === 'evidence' || undefined}
+              onClick={() => setTab('evidence')}
+            >
+              证据
+            </button>
+          ) : null}
+          {canDecisions ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'decisions'}
+              data-active={tab === 'decisions' || undefined}
+              onClick={() => setTab('decisions')}
+            >
+              决策 {node.refs.decisionIds.length}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {artifact !== undefined && tab === 'drawing' ? (
@@ -214,6 +304,18 @@ export function Inspector({
           onRunCheck={() => onRunDrawingCheck(artifact)}
           onSelect={onSelect}
         />
+      ) : artifact === 'bom' && tab === 'bom' && bom !== undefined ? (
+        <BomPanel load={bom.load} check={bom.check} onSelectCard={bom.onSelectCard} />
+      ) : canDebug && tab === 'debug' && debug !== undefined ? (
+        <DebugPanel controller={debug} />
+      ) : canDecisions && tab === 'decisions' && decisions !== undefined ? (
+        <DecisionPanel
+          nodes={decisions.nodes}
+          ids={node.refs.decisionIds}
+          controller={decisions.controller}
+        />
+      ) : canEvidence && tab === 'evidence' && evidence !== undefined ? (
+        <EvidencePanel node={node} controller={evidence} />
       ) : canSelect && tab === 'selection' ? (
         <SelectionPanel node={node} controller={selection} />
       ) : (

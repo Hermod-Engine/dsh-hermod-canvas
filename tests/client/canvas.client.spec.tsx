@@ -247,6 +247,25 @@ const WORKSPACE = {
       },
       refs: { decisionIds: [], hotspotIds: [], gateChecks: [], debugCaseIds: [] },
     },
+    {
+      id: 'node:artifact:bom',
+      kind: 'artifact' as const,
+      layer: 3 as const,
+      title: 'BOM',
+      artifactKind: 'bom' as const,
+      status: 'ready' as const,
+      source: { field: 'schematicPath', path: '/boards/board.kicad_sch' },
+      ports: [],
+      badges: {
+        decisions: 0,
+        risks: { critical: 0, warning: 0, info: 0 },
+        evidence: { passed: 0, failed: 0 },
+        debugCases: 0,
+        upgrades: 0,
+        bomRisks: 1,
+      },
+      refs: { decisionIds: [], hotspotIds: [], gateChecks: [], debugCaseIds: [] },
+    },
   ],
   edges: [
     {
@@ -265,6 +284,12 @@ const WORKSPACE = {
       id: 'edge:produces:schematic:dc_mcu',
       from: 'node:card:dc_mcu',
       to: 'node:artifact:schematic',
+      kind: 'produces' as const,
+    },
+    {
+      id: 'edge:produces:bom:dc_mcu',
+      from: 'node:card:dc_mcu',
+      to: 'node:artifact:bom',
       kind: 'produces' as const,
     },
   ],
@@ -1292,7 +1317,7 @@ describe('Hermod canvas panel', () => {
     fireEvent.click(view.view.getByText('工程图'))
 
     await waitFor(() => {
-      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(4)
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
       expect(view.container.textContent).toContain('主控单元')
     })
     expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.workspace')
@@ -1343,6 +1368,209 @@ describe('Hermod canvas panel', () => {
     })
   })
 
+  it('answers a decision and writes back a free-text field value', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('工程图'))
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+
+    const power = [...view.container.querySelectorAll('.hermod-graph-node')].find(
+      (node) => node.querySelector('strong')?.textContent === '供电与能源',
+    )
+    fireEvent.click(power!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    const decisionTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent?.startsWith('决策'),
+    )
+    fireEvent.click(decisionTab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-decision-panel')?.textContent).toContain(
+        '补充选型阶段字段：powerBudget',
+      )
+    })
+
+    const option = [...view.container.querySelectorAll('.hermod-decision-list button')].find(
+      (button) => button.textContent?.includes('手工补充'),
+    )
+    fireEvent.click(option!)
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.answer')
+    })
+    expect(fake.calls.find((call) => call.endpoint === 'canvas.answer')?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      nodeId: 'dn_1',
+      resolution: { optionId: 'manual_supply' },
+    })
+
+    const free = view.view.getByLabelText('其他方案')
+    fireEvent.change(free, { target: { value: '改用 3.3V 直供' } })
+    const fieldValue = view.view.getByLabelText('写回字段值')
+    fireEvent.change(fieldValue, { target: { value: '3.3' } })
+    fireEvent.click(view.view.getByText('提交自由方案'))
+    await waitFor(() => {
+      const answers = fake.calls.filter((call) => call.endpoint === 'canvas.answer')
+      expect(answers).toHaveLength(2)
+      expect(answers[1]?.payload).toMatchObject({
+        nodeId: 'dn_1',
+        resolution: { freeText: '改用 3.3V 直供', fieldValue: 3.3 },
+      })
+    })
+  })
+
+  it('shows gate evidence and locates the schematic from the graph', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('工程图'))
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+
+    const schematic = [...view.container.querySelectorAll('.hermod-graph-node')].find(
+      (node) => node.querySelector('strong')?.textContent === '原理图',
+    )
+    fireEvent.click(schematic!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    const evidenceTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent === '证据',
+    )
+    fireEvent.click(evidenceTab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-evidence-panel')?.textContent).toContain(
+        'thor_run_erc',
+      )
+      expect(view.container.querySelector('.hermod-evidence-panel')?.textContent).toContain(
+        'ERC_ERROR',
+      )
+    })
+    expect(view.container.querySelector('.hermod-evidence-panel')?.textContent).not.toContain(
+      'thor_run_drc',
+    )
+
+    fireEvent.click(view.view.getByText('运行 electrical 门禁'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.gate')
+    })
+
+    const locate = [...view.container.querySelectorAll('.hermod-evidence-panel button')].find(
+      (button) => button.textContent === '定位原理图',
+    )
+    fireEvent.click(locate!)
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.schematic')
+      expect(view.container.querySelector('.hermod-stages')).toBeTruthy()
+    })
+  })
+
+  it('reports a symptom and jumps to candidate cards from the debug tab', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('工程图'))
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+
+    const product = [...view.container.querySelectorAll('.hermod-graph-node')].find(
+      (node) => node.querySelector('strong')?.textContent === '功能：便携式环境监测器',
+    )
+    fireEvent.click(product!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    const debugTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent === '调试',
+    )
+    fireEvent.click(debugTab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-debug-panel')?.textContent).toContain(
+        '暂无调试会话',
+      )
+    })
+
+    const symptom = view.view.getByPlaceholderText(
+      '描述实机问题，例如：USB 供电不稳，插上电池后掉压',
+    )
+    fireEvent.change(symptom, { target: { value: 'USB 供电不稳定' } })
+    fireEvent.click(view.view.getByText('定位问题'))
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-debug-panel')?.textContent).toContain(
+        'USB 供电不稳定',
+      )
+    })
+    expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.debug.report')
+
+    const candidate = [
+      ...view.container.querySelectorAll('.hermod-debug-candidates button'),
+    ].find((button) => button.textContent === '供电与能源')
+    fireEvent.click(candidate!)
+    await waitFor(() => {
+      expect(
+        view.container.querySelector('.hermod-graph-node[data-selected] strong')?.textContent,
+      ).toBe('供电与能源')
+    })
+  })
+
+  it('shows the BOM rollup and procurement check in the inspector', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('工程图'))
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+
+    const bomNode = [...view.container.querySelectorAll('.hermod-graph-node')].find(
+      (node) => node.querySelector('strong')?.textContent === 'BOM',
+    )
+    fireEvent.click(bomNode!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    const bomTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent === 'BOM 明细',
+    )
+    fireEvent.click(bomTab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-bom-panel')?.textContent).toContain(
+        'ESP32-S3-WROOM-1-N8R8',
+      )
+      expect(view.container.querySelector('.hermod-bom-panel')?.textContent).toContain(
+        '库存不足',
+      )
+    })
+    expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.bom.aggregate')
+
+    fireEvent.click(view.view.getByText('采购完整性检查'))
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-bom-check')?.textContent).toContain(
+        '采购完整性未通过',
+      )
+    })
+    expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.bom.completeness')
+
+    const missing = [...view.container.querySelectorAll('.hermod-bom-missing button')].find(
+      (button) => button.textContent?.includes('缺少选型'),
+    )
+    fireEvent.click(missing!)
+    await waitFor(() => {
+      expect(
+        view.container.querySelector('.hermod-graph-node[data-selected] strong')?.textContent,
+      ).toBe('供电与能源')
+    })
+  })
+
   it('binds a primary selection from the graph inspector', async () => {
     const { view, fake } = await mountPanel(snapshot())
     await waitFor(() => {
@@ -1350,7 +1578,7 @@ describe('Hermod canvas panel', () => {
     })
     fireEvent.click(view.view.getByText('工程图'))
     await waitFor(() => {
-      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(4)
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
     })
 
     const mcu = [...view.container.querySelectorAll('.hermod-graph-node')].find(
@@ -1399,7 +1627,7 @@ describe('Hermod canvas panel', () => {
     })
     fireEvent.click(view.view.getByText('工程图'))
     await waitFor(() => {
-      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(4)
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
     })
 
     const schematic = [...view.container.querySelectorAll('.hermod-graph-node')].find(

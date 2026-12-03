@@ -806,7 +806,7 @@ export interface CanvasApi {
   answer(
     canvasId: string,
     nodeId: string,
-    resolution: { optionId?: string; freeText?: string },
+    resolution: { optionId?: string; freeText?: string; fieldValue?: unknown },
     expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<CanvasSnapshot>

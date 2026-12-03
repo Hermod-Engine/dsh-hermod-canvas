@@ -1064,6 +1064,27 @@ export function HermodCanvas(
             onAlternate: (cardId, candidate) => void addCandidateAlternate(cardId, candidate),
             onRemoveAlternate: (cardId, mpn) => void removeCandidateAlternate(cardId, mpn),
           }}
+          debug={{
+            upgradesByCase,
+            upgradeBusy,
+            onReport: (symptom) => void reportDebug(symptom),
+            onConfirm: (caseId, suggestionId, evidence, passed) =>
+              void confirmDebug(caseId, suggestionId, evidence, passed),
+            onResolve: (caseId, resolution, evidence) =>
+              void resolveDebug(caseId, resolution, evidence),
+            onApplyUpgrades: (caseId, upgradeIds) =>
+              void applyUpgrades(caseId, upgradeIds),
+          }}
+          locateEvidence={{
+            schematic: (check) => {
+              setView('stage')
+              locateSchematicFromEvidence(check)
+            },
+            geometry: (check) => {
+              setView('stage')
+              locateFromEvidence(check)
+            },
+          }}
         />
       ) : (
       <div className={`hermod-body${view === 'tree' ? ' hermod-body--tree' : ''}`}>

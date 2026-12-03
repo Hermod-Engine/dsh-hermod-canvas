@@ -4,7 +4,10 @@ import type {
   CanvasDrawingPreview,
   CanvasSnapshot,
   CanvasStage,
+  DebugCase,
   DrawingArtifact,
+  GateCheck,
+  UpgradeProposal,
   WorkspaceAction,
   WorkspaceProjection,
 } from '../api.js'
@@ -15,6 +18,9 @@ import { Navigator } from './Navigator.js'
 import { Inspector } from './Inspector.js'
 import { Dock, DRAWING_ORDER, type DrawingTask } from './Dock.js'
 import type { SelectionController } from '../features/selection/SelectionPanel.js'
+import type { DebugController } from '../features/debug/DebugPanel.js'
+import type { EvidenceController } from '../features/evidence/EvidencePanel.js'
+import type { InspectorTab } from './Inspector.js'
 
 const DRAWING_LABELS: Record<DrawingArtifact, string> = {
   schematic: '原理图',
@@ -41,6 +47,8 @@ export function GraphWorkspace({
   onPropose,
   onExitClassic,
   selectionController,
+  debug,
+  locateEvidence,
 }: {
   canvas: CanvasSnapshot | undefined
   api: CanvasApi
@@ -48,6 +56,23 @@ export function GraphWorkspace({
   onPropose: () => Promise<void>
   onExitClassic: () => void
   selectionController: SelectionController
+  debug: {
+    upgradesByCase: Record<string, UpgradeProposal[]>
+    upgradeBusy: string | undefined
+    onReport: (symptom: string) => void
+    onConfirm: (
+      caseId: string,
+      suggestionId: string,
+      evidence: string,
+      passed: boolean,
+    ) => void
+    onResolve: (caseId: string, resolution: 'passed' | 'failed', evidence: string) => void
+    onApplyUpgrades: (caseId: string, upgradeIds: string[]) => void
+  }
+  locateEvidence: {
+    schematic: (check: GateCheck) => void
+    geometry: (check: GateCheck) => void
+  }
 }) {
   const [projection, setProjection] = useState<WorkspaceProjection | undefined>(undefined)
   const [loading, setLoading] = useState(false)
@@ -63,6 +88,11 @@ export function GraphWorkspace({
   const [drawingError, setDrawingError] = useState<string | undefined>(undefined)
   const [preview, setPreview] = useState<CanvasDrawingPreview | undefined>(undefined)
   const [previewBusy, setPreviewBusy] = useState(false)
+  const [gateStage, setGateStage] = useState<CanvasStage | undefined>(undefined)
+  const [decisionBusy, setDecisionBusy] = useState<string | undefined>(undefined)
+  const [tabRequest, setTabRequest] = useState<
+    { tab: InspectorTab; nonce: number } | undefined
+  >(undefined)
 
   useEffect(() => {
     if (canvas === undefined) {
@@ -105,6 +135,99 @@ export function GraphWorkspace({
         : layoutWorkspace(filtered, collapsedDomains),
     [filtered, collapsedDomains],
   )
+  const bom = useMemo(
+    () =>
+      canvas === undefined
+        ? undefined
+        : {
+            load: () => api.bom(canvas.id),
+            check: () => api.bomCompleteness(canvas.id),
+            onSelectCard: (cardId: string) =>
+              setSelection({ kind: 'node' as const, id: `node:card:${cardId}` }),
+          },
+    [api, canvas?.id],
+  )
+
+  const debugController: DebugController | undefined =
+    canvas === undefined
+      ? undefined
+      : {
+          cases: (canvas.debugCases ?? []) as DebugCase[],
+          upgradesByCase: debug.upgradesByCase,
+          upgradeBusy: debug.upgradeBusy,
+          titleOf: (cardId: string) =>
+            projection?.nodes.find((node) => node.cardId === cardId)?.title ?? cardId,
+          onSelectCard: (cardId: string) =>
+            setSelection({ kind: 'node', id: `node:card:${cardId}` }),
+          onReport: debug.onReport,
+          onConfirm: debug.onConfirm,
+          onResolve: debug.onResolve,
+          onApplyUpgrades: debug.onApplyUpgrades,
+          onShowFlow: () =>
+            setNote('升级决策已生成；可在流程视图中查看并处理。'),
+        }
+
+  const runGate = async (stage: CanvasStage): Promise<void> => {
+    if (canvas === undefined) return
+    setGateStage(stage)
+    setDrawingError(undefined)
+    try {
+      const outcome = await api.gate(canvas.id, stage)
+      onCanvas(outcome.canvas)
+      setNote(
+        outcome.report.passed
+          ? `${stage} 门禁通过。`
+          : `${stage} 门禁失败：${outcome.report.blockingReason ?? '存在阻断项。'}`,
+      )
+    } catch (failure) {
+      setDrawingError(failureMessage(failure))
+    } finally {
+      setGateStage(undefined)
+    }
+  }
+
+  const evidenceController: EvidenceController | undefined =
+    canvas === undefined || projection === undefined
+      ? undefined
+      : {
+          reports: canvas.gateReports ?? [],
+          runningStage: gateStage,
+          onRunGate: (stage) => void runGate(stage),
+          onLocateSchematic: locateEvidence.schematic,
+          onLocateGeometry: locateEvidence.geometry,
+        }
+
+  const answerDecision = async (
+    nodeId: string,
+    resolution: { optionId?: string; freeText?: string; fieldValue?: unknown },
+  ): Promise<void> => {
+    if (canvas === undefined) return
+    setDecisionBusy(nodeId)
+    setDrawingError(undefined)
+    try {
+      const next = await api.answer(canvas.id, nodeId, resolution, canvas.revision)
+      onCanvas(next)
+      setNote('决策已记录；契约与决策队列已刷新。')
+    } catch (failure) {
+      setDrawingError(failureMessage(failure))
+    } finally {
+      setDecisionBusy(undefined)
+    }
+  }
+
+  const decisions =
+    canvas === undefined
+      ? undefined
+      : {
+          nodes: canvas.decisionNodes ?? [],
+          controller: {
+            busy: decisionBusy,
+            onAnswer: (
+              nodeId: string,
+              resolution: { optionId?: string; freeText?: string; fieldValue?: unknown },
+            ) => void answerDecision(nodeId, resolution),
+          },
+        }
 
   const selectNode = (nodeId: string): void => {
     setSelection({ kind: 'node', id: nodeId })
@@ -278,7 +401,19 @@ export function GraphWorkspace({
       setNote('BOM 详情在 M16-C 迁入检查器；当前请在经典面板查看。')
       return
     }
-    if (command.type === 'fill-contract' || command.type === 'run-gate' || command.type === 'answer-decision') {
+    if (command.type === 'answer-decision') {
+      const owner = projection?.nodes.find((node) =>
+        node.refs.decisionIds.includes(command.nodeId),
+      )
+      if (owner !== undefined) {
+        selectNode(owner.id)
+        setTabRequest({ tab: 'decisions', nonce: Date.now() })
+      } else {
+        setNote('未找到关联决策的节点；请刷新工程图。')
+      }
+      return
+    }
+    if (command.type === 'fill-contract' || command.type === 'run-gate') {
       setNote('该动作将在后续步骤接入图内面板；当前请切换到经典面板处理。')
       return
     }
@@ -357,6 +492,11 @@ export function GraphWorkspace({
             onPreviewDrawing={(artifact) => void previewOne(artifact)}
             onRunDrawingCheck={(artifact) => void runCheck(artifact)}
             selection={selectionController}
+            bom={bom}
+            debug={debugController}
+            evidence={evidenceController}
+            decisions={decisions}
+            tabRequest={tabRequest}
           />
         </div>
       )}
