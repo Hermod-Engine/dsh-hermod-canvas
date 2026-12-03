@@ -1,0 +1,296 @@
+import { useEffect, useState } from 'react'
+import type {
+  CanvasDrawingPreview,
+  DrawingArtifact,
+  WorkspaceAction,
+  WorkspaceEdge,
+  WorkspaceNode,
+  WorkspaceProjection,
+} from '../api.js'
+import { DrawingPanel } from './DrawingPanel.js'
+import { SelectionPanel, type SelectionController } from '../features/selection/SelectionPanel.js'
+
+const STATUS_LABELS: Record<string, string> = {
+  Proposed: '待确认',
+  Accepted: '已接受',
+  Ready: '就绪',
+  InDesign: '设计中',
+  Designed: '已设计',
+  Verified: '已验证',
+  Frozen: '已冻结',
+  Blocked: '阻塞',
+  Rejected: '已拒绝',
+  Reopened: '已重开',
+  planned: '待生成',
+  ready: '已生成',
+  failed: '失败',
+}
+
+function nodeById(
+  projection: WorkspaceProjection,
+  nodeId: string,
+): WorkspaceNode | undefined {
+  return projection.nodes.find((node) => node.id === nodeId)
+}
+
+function edgeById(
+  projection: WorkspaceProjection,
+  edgeId: string,
+): WorkspaceEdge | undefined {
+  return projection.edges.find((edge) => edge.id === edgeId)
+}
+
+function BadgeList({ node }: { node: WorkspaceNode }) {
+  const badges = node.badges
+  return (
+    <div className="hermod-inspector-badges">
+      {badges.decisions > 0 ? <span>{badges.decisions} 决策</span> : null}
+      {badges.risks.critical > 0 ? <span data-tone="critical">{badges.risks.critical} Critical</span> : null}
+      {badges.risks.warning > 0 ? <span data-tone="warn">{badges.risks.warning} Warning</span> : null}
+      {badges.evidence.failed > 0 ? <span data-tone="critical">{badges.evidence.failed} 失败检查</span> : null}
+      {badges.evidence.passed > 0 ? <span data-tone="ok">{badges.evidence.passed} 通过</span> : null}
+      {badges.debugCases > 0 ? <span data-tone="warn">{badges.debugCases} 调试</span> : null}
+      {badges.bomRisks > 0 ? <span data-tone="warn">{badges.bomRisks} BOM 风险</span> : null}
+    </div>
+  )
+}
+
+export function Inspector({
+  projection,
+  selectedNodeId,
+  selectedEdgeId,
+  onSelect,
+  onAction,
+  onExitClassic,
+  drawingBusy,
+  drawingPreview,
+  drawingPreviewBusy,
+  drawingError,
+  onGenerateDrawing,
+  onPreviewDrawing,
+  onRunDrawingCheck,
+  selection,
+}: {
+  projection: WorkspaceProjection | undefined
+  selectedNodeId: string | undefined
+  selectedEdgeId: string | undefined
+  onSelect: (nodeId: string) => void
+  onAction: (action: WorkspaceAction) => void
+  onExitClassic: () => void
+  drawingBusy: DrawingArtifact | 'all' | undefined
+  drawingPreview: CanvasDrawingPreview | undefined
+  drawingPreviewBusy: boolean
+  drawingError: string | undefined
+  onGenerateDrawing: (artifact: DrawingArtifact) => void
+  onPreviewDrawing: (artifact: DrawingArtifact) => void
+  onRunDrawingCheck: (artifact: DrawingArtifact) => void
+  selection: SelectionController
+}) {
+  const [tab, setTab] = useState<'overview' | 'drawing' | 'selection'>('overview')
+  useEffect(() => {
+    setTab('overview')
+  }, [selectedNodeId])
+  if (projection === undefined) {
+    return (
+      <aside className="hermod-workspace-inspector" aria-label="检查器">
+        <p className="hermod-tree-hint">暂无选中对象。</p>
+      </aside>
+    )
+  }
+  const edge = selectedEdgeId === undefined ? undefined : edgeById(projection, selectedEdgeId)
+  if (edge !== undefined) {
+    const from = nodeById(projection, edge.from)
+    const to = nodeById(projection, edge.to)
+    return (
+      <aside className="hermod-workspace-inspector" aria-label="连接检查器">
+        <header>
+          <span className="hermod-inspector-kind">连接 · {edge.kind}</span>
+          <strong>
+            {from?.title ?? edge.from} → {to?.title ?? edge.to}
+          </strong>
+        </header>
+        <dl className="hermod-inspector-facts">
+          <div><dt>状态</dt><dd>{edge.status ?? 'ok'}</dd></div>
+          {edge.label === undefined ? null : <div><dt>标签</dt><dd>{edge.label}</dd></div>}
+          {edge.fromPort === undefined ? null : <div><dt>源端口</dt><dd>{edge.fromPort}</dd></div>}
+          {edge.toPort === undefined ? null : <div><dt>目标端口</dt><dd>{edge.toPort}</dd></div>}
+        </dl>
+        <div className="hermod-inspector-actions">
+          <button type="button" className="hermod-button" onClick={() => from === undefined ? undefined : onSelect(from.id)}>
+            选中源节点
+          </button>
+          <button type="button" className="hermod-button" onClick={() => to === undefined ? undefined : onSelect(to.id)}>
+            选中目标节点
+          </button>
+        </div>
+      </aside>
+    )
+  }
+
+  const node = selectedNodeId === undefined ? undefined : nodeById(projection, selectedNodeId)
+  if (node === undefined) {
+    return (
+      <aside className="hermod-workspace-inspector" aria-label="检查器">
+        <header>
+          <span className="hermod-inspector-kind">工程检查器</span>
+          <strong>选择一个节点或连接</strong>
+        </header>
+        <p className="hermod-tree-hint">
+          图上的卡片、产物与连接都可选中；概览、契约、证据与图纸会在后续步骤接入这里。
+        </p>
+      </aside>
+    )
+  }
+  const actions = projection.nextActions.filter((entry) => entry.targetId === node.id)
+  const artifact = node.artifactKind
+  const canSelect =
+    node.cardId !== undefined &&
+    (node.selectionType !== undefined || node.missingSelection === true)
+  const hasTabs = artifact !== undefined || canSelect
+  const contributors =
+    artifact === undefined
+      ? []
+      : projection.edges.flatMap((edge) => {
+          if (edge.kind !== 'produces' || edge.to !== node.id) return []
+          const from = nodeById(projection, edge.from)
+          return from === undefined ? [] : [from]
+        })
+  return (
+    <aside className="hermod-workspace-inspector" aria-label="节点检查器">
+      <header>
+        <span className="hermod-inspector-kind">
+          {node.kind}
+          {node.artifactKind === undefined ? '' : ` · ${node.artifactKind}`}
+        </span>
+        <strong>{node.title}</strong>
+        <span className="hermod-inspector-status">{STATUS_LABELS[node.status] ?? node.status}</span>
+      </header>
+      {hasTabs ? (
+        <div className="hermod-inspector-tabs" role="tablist" aria-label="检查器视图">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'overview'}
+            data-active={tab === 'overview' || undefined}
+            onClick={() => setTab('overview')}
+          >
+            概览
+          </button>
+          {artifact === undefined ? null : (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'drawing'}
+              data-active={tab === 'drawing' || undefined}
+              onClick={() => setTab('drawing')}
+            >
+              图纸生成
+            </button>
+          )}
+          {canSelect ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'selection'}
+              data-active={tab === 'selection' || undefined}
+              onClick={() => setTab('selection')}
+            >
+              选型
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {artifact !== undefined && tab === 'drawing' ? (
+        <DrawingPanel
+          node={node}
+          artifact={artifact}
+          busy={drawingBusy === 'all' || drawingBusy === artifact}
+          preview={drawingPreview?.artifact === artifact ? drawingPreview : undefined}
+          previewBusy={drawingPreviewBusy}
+          error={drawingError}
+          contributors={contributors}
+          onGenerate={() => onGenerateDrawing(artifact)}
+          onPreview={() => onPreviewDrawing(artifact)}
+          onRunCheck={() => onRunDrawingCheck(artifact)}
+          onSelect={onSelect}
+        />
+      ) : canSelect && tab === 'selection' ? (
+        <SelectionPanel node={node} controller={selection} />
+      ) : (
+        <>
+      {node.summary === undefined ? null : <p className="hermod-inspector-summary">{node.summary}</p>}
+      <BadgeList node={node} />
+      <dl className="hermod-inspector-facts">
+        <div><dt>层级</dt><dd>{node.layer}</dd></div>
+        <div><dt>阶段</dt><dd>{node.stages?.join(' / ') ?? '全部'}</dd></div>
+        {node.selectionType === undefined ? null : <div><dt>选型类型</dt><dd>{node.selectionType}</dd></div>}
+        {node.selection === undefined ? null : (
+          <div><dt>主选型</dt><dd>{node.selection.mpn} · {node.selection.manufacturer}</dd></div>
+        )}
+        {node.readiness === undefined ? null : (
+          <div><dt>就绪</dt><dd>{node.readiness.ready ? '是' : '否'}</dd></div>
+        )}
+      </dl>
+      {node.readiness?.blockers.length ? (
+        <section className="hermod-inspector-section">
+          <strong>阻塞原因</strong>
+          <ul>
+            {node.readiness.blockers.map((blocker) => (
+              <li key={blocker}>{blocker}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {node.ports.length === 0 ? null : (
+        <section className="hermod-inspector-section">
+          <strong>端口</strong>
+          <ul className="hermod-inspector-ports">
+            {node.ports.map((port) => (
+              <li key={port.id}>
+                <code>{port.id}</code>
+                <span>{port.kind} · {port.direction}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {node.refs.decisionIds.length > 0 || node.refs.gateChecks.length > 0 ? (
+        <section className="hermod-inspector-section">
+          <strong>证据引用</strong>
+          <ul>
+            {node.refs.decisionIds.map((id) => <li key={id}>决策 {id}</li>)}
+            {node.refs.gateChecks.map((check) => (
+              <li key={`${check.stage}:${check.check}:${check.at}`}>
+                {check.stage}/{check.check} · {check.passed ? '通过' : '失败'}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {actions.length === 0 ? null : (
+        <section className="hermod-inspector-section">
+          <strong>此节点的下一动作</strong>
+          <ul className="hermod-workspace-actions">
+            {actions.map((entry) => (
+              <li key={entry.id} data-priority={entry.priority}>
+                <button type="button" onClick={() => onAction(entry)}>
+                  <strong>{entry.title}</strong>
+                  <small>{entry.detail}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="hermod-inspector-actions">
+        {node.cardId === undefined ? null : (
+          <button type="button" className="hermod-button" onClick={onExitClassic}>
+            在经典面板中编辑
+          </button>
+        )}
+      </div>
+        </>
+      )}
+    </aside>
+  )
+}

@@ -499,6 +499,160 @@ export interface CanvasListItem {
   updatedAt: string
 }
 
+export type WorkspaceNodeKind = 'product' | 'domain' | 'card' | 'artifact'
+export type WorkspaceArtifactKind =
+  | 'schematic'
+  | 'pcb'
+  | 'step'
+  | 'mechanical-drawing'
+  | 'bom'
+
+export type DrawingArtifact = WorkspaceArtifactKind
+
+export interface WorkspaceDrawingRecord {
+  path: string
+  at: string
+  tool: string
+  passed: boolean
+  bytes?: number
+  format?: string
+}
+
+export interface CanvasDrawingOutcome {
+  artifact: DrawingArtifact
+  tool: string
+  libraryVersion: string
+  path: string
+  bytes?: number
+  format?: string
+  at: string
+  canvas: CanvasSnapshot
+}
+
+export interface CanvasDrawingPreview {
+  artifact: DrawingArtifact
+  path: string
+  svg: string
+  bytes: number
+}
+
+export interface WorkspaceGateCheckRef {
+  stage: CanvasStage
+  check: string
+  tool: string
+  passed: boolean
+  at: string
+}
+
+export interface WorkspaceBadges {
+  decisions: number
+  risks: { critical: number; warning: number; info: number }
+  evidence: { passed: number; failed: number }
+  debugCases: number
+  upgrades: number
+  bomRisks: number
+}
+
+export interface WorkspaceNode {
+  id: string
+  kind: WorkspaceNodeKind
+  layer: 0 | 1 | 2 | 3
+  title: string
+  parentId?: string
+  cardId?: string
+  stages?: CanvasStage[]
+  status: DesignCardStatus | 'planned' | 'ready' | 'failed'
+  summary?: string
+  artifactKind?: WorkspaceArtifactKind
+  generatedAt?: string
+  evidenceAt?: string
+  /** Resolved drawing-generation source for artifact nodes. */
+  source?: { field: string; path: string }
+  /** Persisted `contract.drawings[artifact]` record for artifact nodes. */
+  drawing?: WorkspaceDrawingRecord
+  orphaned?: boolean
+  derived?: boolean
+  ports: DesignCardPort[]
+  readiness?: {
+    ready: boolean
+    blockers: string[]
+    progress?: { settled: number; total: number }
+  }
+  selectionType?: string
+  selection?: DesignSelection
+  alternates?: DesignAlternate[]
+  missingSelection?: boolean
+  badges: WorkspaceBadges
+  refs: {
+    decisionIds: string[]
+    hotspotIds: string[]
+    gateChecks: WorkspaceGateCheckRef[]
+    debugCaseIds: string[]
+  }
+}
+
+export interface WorkspaceEdge {
+  id: string
+  from: string
+  to: string
+  kind: DesignEdgeKind | 'hierarchy' | 'produces'
+  fromPort?: string
+  toPort?: string
+  label?: string
+  status?: 'ok' | 'warning' | 'blocked'
+}
+
+export type WorkspaceActionCommand =
+  | { type: 'answer-decision'; nodeId: string }
+  | { type: 'fill-contract'; stage: CanvasStage; field: string }
+  | { type: 'select-card'; cardId: string; tab?: string }
+  | { type: 'run-gate'; stage: CanvasStage }
+  | { type: 'generate-drawing'; artifact: WorkspaceArtifactKind }
+  | { type: 'open-debug'; caseId: string }
+  | { type: 'review-bom'; mpn?: string }
+  | { type: 'propose-tree' }
+
+export interface WorkspaceAction {
+  id: string
+  priority: 'critical' | 'high' | 'normal'
+  kind:
+    | 'decision'
+    | 'contract'
+    | 'selection'
+    | 'gate'
+    | 'drawing'
+    | 'debug'
+    | 'upgrade'
+    | 'bom'
+    | 'proposal'
+  title: string
+  detail: string
+  targetId: string
+  stage?: CanvasStage
+  command: WorkspaceActionCommand
+  expectedRevision: number
+}
+
+export interface WorkspaceProjection {
+  canvasId: string
+  revision: number
+  state: CanvasLifecycle
+  stage: CanvasStage
+  updatedAt: string
+  nodes: WorkspaceNode[]
+  edges: WorkspaceEdge[]
+  nextActions: WorkspaceAction[]
+  summary: {
+    domains: number
+    cards: number
+    artifacts: number
+    decisions: number
+    missingSelections: number
+    failedChecks: number
+    debugCases: number
+  }
+}
+
 /** Business face the panel component receives at its register() site. */
 export interface CanvasPanelInjected {
   api: CanvasApi
@@ -509,6 +663,7 @@ export interface CanvasPanelInjected {
 export interface CanvasApi {
   list(signal?: AbortSignal): Promise<CanvasListItem[]>
   get(canvasId: string, signal?: AbortSignal): Promise<CanvasSnapshot>
+  workspace(canvasId: string, signal?: AbortSignal): Promise<WorkspaceProjection>
   open(
     input: {
       canvasId?: string
@@ -681,6 +836,19 @@ export interface CanvasApi {
     canvasId: string,
     options?: { schematicPath?: string; signal?: AbortSignal },
   ): Promise<CanvasSchematicOutcome>
+  /** Generate one drawing and persist it in `contract.drawings`. */
+  generateDrawing(
+    canvasId: string,
+    artifact: DrawingArtifact,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasDrawingOutcome>
+  /** Read one generated SVG drawing back without mutating the canvas. */
+  previewDrawing(
+    canvasId: string,
+    artifact: DrawingArtifact,
+    signal?: AbortSignal,
+  ): Promise<CanvasDrawingPreview>
   hotspot(
     canvasId: string,
     input: { level: RiskLevel; reason: string; target: RiskHotspot['target'] },
@@ -726,6 +894,7 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
   return {
     list: (signal) => call('list', {}, signal),
     get: (canvasId, signal) => call('get', { canvasId }, signal),
+    workspace: (canvasId, signal) => call('workspace', { canvasId }, signal),
     open: (input, signal) => call('open', input, signal),
     proposeTree: (canvasId, proposal, expectedRevision, signal) =>
       call(
@@ -975,5 +1144,25 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
         },
         options?.signal,
       ),
+    generateDrawing: (
+      canvasId: string,
+      artifact: DrawingArtifact,
+      expectedRevision?: number,
+      signal?: AbortSignal,
+    ) =>
+      call<CanvasDrawingOutcome>(
+        'drawings.generate',
+        {
+          canvasId,
+          artifact,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    previewDrawing: (
+      canvasId: string,
+      artifact: DrawingArtifact,
+      signal?: AbortSignal,
+    ) => call<CanvasDrawingPreview>('drawings.preview', { canvasId, artifact }, signal),
   }
 }

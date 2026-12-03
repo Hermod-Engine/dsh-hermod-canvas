@@ -23,6 +23,9 @@ import {
   WebGLRenderer,
 } from 'three'
 import type { CanvasPanelInjected } from './api.js'
+import { GraphWorkspace } from './workspace/GraphWorkspace.js'
+import { sanitizeSchematicSvg } from './features/svg.js'
+export { sanitizeSchematicSvg } from './features/svg.js'
 import type {
   BomAggregate,
   BomCompleteness,
@@ -389,7 +392,7 @@ export function HermodCanvas(
 ) {
   const { api, openRevisionSession } = props
   const [stage, setStage] = useState<StageId>('sourcing')
-  const [view, setView] = useState<'stage' | 'tree'>('stage')
+  const [view, setView] = useState<'stage' | 'tree' | 'graph'>('stage')
   const [treeBusy, setTreeBusy] = useState(false)
   const [treeSelection, setTreeSelection] = useState<string | undefined>(undefined)
   const [selectionTypes, setSelectionTypes] = useState<SelectionTypeSpec[]>([])
@@ -1021,6 +1024,13 @@ export function HermodCanvas(
             >
               设计树
             </button>
+            <button
+              type="button"
+              data-active={view === 'graph' || undefined}
+              onClick={() => setView('graph')}
+            >
+              工程图
+            </button>
           </div>
           <span className="hermod-pill hermod-pill--draft">
             {canvas?.state ?? 'Draft'}
@@ -1037,6 +1047,25 @@ export function HermodCanvas(
       {error === undefined ? null : <p className="hermod-banner">{error}</p>}
       {note === undefined ? null : <p className="hermod-note">{note}</p>}
 
+      {view === 'graph' ? (
+        <GraphWorkspace
+          canvas={canvas}
+          api={api}
+          onCanvas={applyCanvas}
+          onPropose={proposeTree}
+          onExitClassic={() => setView('stage')}
+          selectionController={{
+            types: selectionTypes,
+            busy: treeBusy,
+            onType: (cardId, type) => void setTreeSelectionType(cardId, type),
+            onSearch: searchCandidates,
+            onBind: (cardId, candidate, quantity) =>
+              void bindCandidate(cardId, candidate, quantity),
+            onAlternate: (cardId, candidate) => void addCandidateAlternate(cardId, candidate),
+            onRemoveAlternate: (cardId, mpn) => void removeCandidateAlternate(cardId, mpn),
+          }}
+        />
+      ) : (
       <div className={`hermod-body${view === 'tree' ? ' hermod-body--tree' : ''}`}>
         {view === 'tree' ? null : (
         <nav className="hermod-stages" aria-label="设计阶段">
@@ -1181,8 +1210,9 @@ export function HermodCanvas(
           </section>
         </aside>
       </div>
+      )}
 
-      <footer className="hermod-revision">
+      <footer className="hermod-revision" data-hidden={view === 'graph' || undefined}>
         <label htmlFor="hermod-revision-input">修改提案</label>
         <input
           id="hermod-revision-input"
@@ -3030,32 +3060,6 @@ function renderFallbackMesh(
   }
 }
 
-
-/** Strip active content from a KiCad SVG before inlining it in the panel. */
-export function sanitizeSchematicSvg(svg: string): string {
-  const document = new DOMParser().parseFromString(svg, 'image/svg+xml')
-  const root = document.documentElement
-  if (root === null || root.nodeName.toLowerCase() !== 'svg') return ''
-  for (const element of root.querySelectorAll('script, foreignObject, iframe')) {
-    element.remove()
-  }
-  for (const element of root.querySelectorAll('*')) {
-    for (const attribute of [...element.attributes]) {
-      const name = attribute.name.toLowerCase()
-      if (name.startsWith('on')) {
-        element.removeAttribute(attribute.name)
-        continue
-      }
-      if (
-        (name === 'href' || name === 'xlink:href') &&
-        attribute.value.trim().toLowerCase().startsWith('javascript:')
-      ) {
-        element.removeAttribute(attribute.name)
-      }
-    }
-  }
-  return new XMLSerializer().serializeToString(root)
-}
 
 function SchematicView({
   schematic,

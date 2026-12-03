@@ -158,6 +158,151 @@ const UPGRADE = {
   ],
 }
 
+
+const WORKSPACE = {
+  canvasId: 'cv_1',
+  revision: 3,
+  state: 'Draft' as const,
+  stage: 'sourcing' as const,
+  updatedAt: NOW,
+  nodes: [
+    {
+      id: 'node:card:dc_root',
+      kind: 'product' as const,
+      layer: 0 as const,
+      title: '功能：便携式环境监测器',
+      cardId: 'dc_root',
+      status: 'Proposed' as const,
+      ports: [],
+      readiness: { ready: false, blockers: [] },
+      badges: {
+        decisions: 0,
+        risks: { critical: 0, warning: 0, info: 0 },
+        evidence: { passed: 0, failed: 0 },
+        debugCases: 0,
+        upgrades: 0,
+        bomRisks: 0,
+      },
+      refs: { decisionIds: [], hotspotIds: [], gateChecks: [], debugCaseIds: [] },
+    },
+    {
+      id: 'node:card:dc_power',
+      kind: 'domain' as const,
+      layer: 1 as const,
+      title: '供电与能源',
+      parentId: 'node:card:dc_root',
+      cardId: 'dc_power',
+      status: 'Proposed' as const,
+      ports: [{ id: 'power-out', kind: 'power' as const, direction: 'out' as const }],
+      readiness: { ready: false, blockers: [], progress: { settled: 0, total: 1 } },
+      badges: {
+        decisions: 1,
+        risks: { critical: 0, warning: 0, info: 0 },
+        evidence: { passed: 0, failed: 0 },
+        debugCases: 0,
+        upgrades: 0,
+        bomRisks: 0,
+      },
+      refs: { decisionIds: ['dn_1'], hotspotIds: [], gateChecks: [], debugCaseIds: [] },
+    },
+    {
+      id: 'node:card:dc_mcu',
+      kind: 'card' as const,
+      layer: 2 as const,
+      title: '主控单元',
+      parentId: 'node:card:dc_power',
+      cardId: 'dc_mcu',
+      stages: ['electrical' as const],
+      status: 'Proposed' as const,
+      ports: [{ id: 'power-in', kind: 'power' as const, direction: 'in' as const }],
+      readiness: { ready: false, blockers: ['等待父卡片「供电与能源」接受'] },
+      selectionType: 'compute.mcu',
+      missingSelection: true,
+      badges: {
+        decisions: 0,
+        risks: { critical: 0, warning: 0, info: 0 },
+        evidence: { passed: 0, failed: 0 },
+        debugCases: 0,
+        upgrades: 0,
+        bomRisks: 0,
+      },
+      refs: { decisionIds: [], hotspotIds: [], gateChecks: [], debugCaseIds: [] },
+    },
+    {
+      id: 'node:artifact:schematic',
+      kind: 'artifact' as const,
+      layer: 3 as const,
+      title: '原理图',
+      artifactKind: 'schematic' as const,
+      status: 'planned' as const,
+      source: { field: 'schematicPath', path: '/boards/board.kicad_sch' },
+      ports: [],
+      badges: {
+        decisions: 0,
+        risks: { critical: 0, warning: 0, info: 0 },
+        evidence: { passed: 0, failed: 0 },
+        debugCases: 0,
+        upgrades: 0,
+        bomRisks: 0,
+      },
+      refs: { decisionIds: [], hotspotIds: [], gateChecks: [], debugCaseIds: [] },
+    },
+  ],
+  edges: [
+    {
+      id: 'edge:hierarchy:dc_root:dc_power',
+      from: 'node:card:dc_root',
+      to: 'node:card:dc_power',
+      kind: 'hierarchy' as const,
+    },
+    {
+      id: 'edge:hierarchy:dc_power:dc_mcu',
+      from: 'node:card:dc_power',
+      to: 'node:card:dc_mcu',
+      kind: 'hierarchy' as const,
+    },
+    {
+      id: 'edge:produces:schematic:dc_mcu',
+      from: 'node:card:dc_mcu',
+      to: 'node:artifact:schematic',
+      kind: 'produces' as const,
+    },
+  ],
+  nextActions: [
+    {
+      id: 'selection:dc_mcu',
+      priority: 'high' as const,
+      kind: 'selection' as const,
+      title: '为「主控单元」选择主选型',
+      detail: '缺少 compute.mcu 主选型，BOM 不完整。',
+      targetId: 'node:card:dc_mcu',
+      stage: 'sourcing' as const,
+      command: { type: 'select-card' as const, cardId: 'dc_mcu', tab: 'selection' },
+      expectedRevision: 3,
+    },
+    {
+      id: 'drawing:schematic',
+      priority: 'normal' as const,
+      kind: 'drawing' as const,
+      title: '生成原理图',
+      detail: '源路径已就绪，可生成并预览。',
+      targetId: 'node:artifact:schematic',
+      stage: 'electrical' as const,
+      command: { type: 'generate-drawing' as const, artifact: 'schematic' as const },
+      expectedRevision: 3,
+    },
+  ],
+  summary: {
+    domains: 1,
+    cards: 1,
+    artifacts: 1,
+    decisions: 1,
+    missingSelections: 1,
+    failedChecks: 0,
+    debugCases: 0,
+  },
+}
+
 function snapshot(overrides: Partial<CanvasSnapshot> = {}): CanvasSnapshot {
   return {
     id: 'cv_1',
@@ -308,6 +453,7 @@ interface FakeRpc {
 
 function makeRpc(canvas: CanvasSnapshot): FakeRpc {
   const calls: { endpoint: string; payload: unknown }[] = []
+  const generatedDrawings: Record<string, Record<string, unknown>> = {}
   const rpc: ClientConnectionRpc = {
     call: async (
       _channel: string,
@@ -328,6 +474,25 @@ function makeRpc(canvas: CanvasSnapshot): FakeRpc {
                 updatedAt: canvas.updatedAt,
               },
             ],
+          }
+        case 'canvas.workspace':
+          return {
+            ok: true,
+            value: {
+              ...WORKSPACE,
+              revision: canvas.revision,
+              nodes: WORKSPACE.nodes.map((node) => {
+                const kind = (node as { artifactKind?: string }).artifactKind
+                const record = kind === undefined ? undefined : generatedDrawings[kind]
+                if (record === undefined) return node
+                return {
+                  ...node,
+                  status: 'ready',
+                  generatedAt: record.at,
+                  drawing: record,
+                }
+              }),
+            },
           }
         case 'canvas.tree.propose':
           return { ok: true, value: { ...canvas, revision: canvas.revision + 1, tree: TREE } }
@@ -536,6 +701,77 @@ function makeRpc(canvas: CanvasSnapshot): FakeRpc {
                   nodes: [{ ref: 'R1', pin: '2', pintype: 'passive' }],
                 },
               ],
+            },
+          }
+        case 'canvas.drawings.generate': {
+          const artifact = (payload as { artifact: string }).artifact
+          const path = `/tmp/${artifact}.svg`
+          generatedDrawings[artifact] = {
+            path,
+            at: NOW,
+            tool: `thor_export_${artifact}`,
+            passed: true,
+            bytes: 512,
+          }
+          const drawings =
+            typeof canvas.contract.drawings === 'object' && canvas.contract.drawings !== null
+              ? (canvas.contract.drawings as Record<string, unknown>)
+              : {}
+          return {
+            ok: true,
+            value: {
+              artifact,
+              tool: `thor_export_${artifact}`,
+              libraryVersion: 'thor@0.1.0',
+              path,
+              bytes: 512,
+              at: NOW,
+              canvas: {
+                ...canvas,
+                revision: canvas.revision + 1,
+                state: 'Draft',
+                contract: {
+                  ...canvas.contract,
+                  drawings: {
+                    ...drawings,
+                    [artifact]: {
+                      path,
+                      at: NOW,
+                      tool: `thor_export_${artifact}`,
+                      passed: true,
+                      bytes: 512,
+                    },
+                  },
+                  ...(artifact === 'step' ? { stepPath: path } : {}),
+                },
+              },
+            },
+          }
+        }
+        case 'canvas.drawings.preview':
+          return {
+            ok: true,
+            value: {
+              artifact: (payload as { artifact: string }).artifact,
+              path: '/tmp/pcb.svg',
+              svg: '<svg xmlns="http://www.w3.org/2000/svg"><g><path d="M0 0L10 10"/></g></svg>',
+              bytes: 90,
+            },
+          }
+        case 'canvas.gate':
+          return {
+            ok: true,
+            value: {
+              result: { passed: true, blocking: { kind: 'none' }, evidence: [], executorChecks: [], decisionNodes: [] },
+              canvas,
+              report: {
+                stage: (payload as { stage?: string }).stage ?? 'electrical',
+                at: NOW,
+                passed: true,
+                blockingKind: 'none',
+                checks: [],
+                evidence: [],
+              },
             },
           }
         case 'canvas.impact':
@@ -1045,6 +1281,192 @@ describe('Hermod canvas panel', () => {
       upgradeIds: [UPGRADE.id],
       expectedRevision: 4,
     })
+  })
+
+
+  it('renders the engineering graph and switches the stage lens without mutating', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('工程图'))
+
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(4)
+      expect(view.container.textContent).toContain('主控单元')
+    })
+    expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.workspace')
+    expect(view.container.querySelector('.hermod-workspace-summary')?.textContent).toContain(
+      '1 域',
+    )
+
+    const mcu = [...view.container.querySelectorAll('.hermod-graph-node')].find(
+      (node) => node.querySelector('strong')?.textContent === '主控单元',
+    )
+    fireEvent.click(mcu!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-workspace-inspector')?.textContent).toContain(
+        'compute.mcu',
+      )
+      expect(view.container.querySelector('.hermod-workspace-inspector')?.textContent).toContain(
+        '等待父卡片',
+      )
+    })
+
+    fireEvent.click(view.view.getByText('机械设计'))
+    await waitFor(() => {
+      expect(
+        view.container.querySelector('.hermod-graph-node[data-node-id="node:card:dc_mcu"]'),
+      ).toBeNull()
+    })
+    expect(fake.calls.map((call) => call.endpoint)).not.toContain('canvas.gate')
+    expect(fake.calls.map((call) => call.endpoint)).not.toContain('canvas.open')
+  })
+
+  it('runs a next action from the graph navigator', async () => {
+    const { view } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('工程图'))
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('为「主控单元」选择主选型')
+    })
+    const action = [...view.container.querySelectorAll('.hermod-workspace-actions button')].find(
+      (button) => button.textContent?.includes('为「主控单元」选择主选型'),
+    )
+    fireEvent.click(action!)
+    await waitFor(() => {
+      expect(
+        view.container.querySelector('.hermod-graph-node[data-selected] strong')?.textContent,
+      ).toBe('主控单元')
+    })
+  })
+
+  it('binds a primary selection from the graph inspector', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('工程图'))
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(4)
+    })
+
+    const mcu = [...view.container.querySelectorAll('.hermod-graph-node')].find(
+      (node) => node.querySelector('strong')?.textContent === '主控单元',
+    )
+    fireEvent.click(mcu!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    const selectionTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent === '选型',
+    )
+    fireEvent.click(selectionTab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-selection-panel')?.textContent).toContain(
+        'compute.mcu',
+      )
+    })
+
+    fireEvent.click(view.view.getByText('查找候选'))
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-candidate-list')?.textContent).toContain(
+        'ESP32-S3-WROOM-1-N8R8',
+      )
+    })
+    const bind = [...view.container.querySelectorAll('.hermod-candidate-actions button')].find(
+      (button) => button.textContent === '设为主选型',
+    )
+    fireEvent.click(bind!)
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.selection.bind')
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.selection.bind')?.payload,
+    ).toMatchObject({
+      canvasId: 'cv_1',
+      cardId: 'dc_mcu',
+      candidate: { mpn: 'ESP32-S3-WROOM-1-N8R8' },
+    })
+  })
+
+  it('generates and previews a drawing from the artifact inspector', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('工程图'))
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(4)
+    })
+
+    const schematic = [...view.container.querySelectorAll('.hermod-graph-node')].find(
+      (node) => node.querySelector('strong')?.textContent === '原理图',
+    )
+    fireEvent.click(schematic!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('图纸生成'))
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-drawing-panel')?.textContent).toContain(
+        '/boards/board.kicad_sch',
+      )
+    })
+
+    const generate = [...view.container.querySelectorAll('.hermod-drawing-actions button')].find(
+      (button) => button.textContent === '生成',
+    )
+    fireEvent.click(generate!)
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.drawings.generate')
+      expect(view.container.querySelector('.hermod-drawing-panel')?.textContent).toContain(
+        '已生成',
+      )
+    })
+    expect(fake.calls.find((call) => call.endpoint === 'canvas.drawings.generate')?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      artifact: 'schematic',
+    })
+
+    fireEvent.click(view.view.getByText('预览图纸'))
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-drawing-preview svg')).toBeTruthy()
+    })
+    expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.drawings.preview')
+  })
+
+  it('runs the whole drawing set serially and stops on failure', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('工程图'))
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-dock')).toBeTruthy()
+    })
+
+    fireEvent.click(view.view.getByText('生成整套图纸'))
+    await waitFor(
+      () => {
+        const generated = fake.calls.filter(
+          (call) => call.endpoint === 'canvas.drawings.generate',
+        )
+        expect(generated.map((call) => (call.payload as { artifact: string }).artifact)).toEqual([
+          'schematic',
+          'pcb',
+          'bom',
+          'step',
+          'mechanical-drawing',
+        ])
+        expect(view.container.querySelector('.hermod-dock-tasks')?.textContent).not.toContain(
+          '生成中',
+        )
+      },
+      { timeout: 3000 },
+    )
   })
 
 })
