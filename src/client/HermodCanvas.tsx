@@ -139,18 +139,60 @@ type GeometryFocus =
   | { kind: 'drc'; index: number }
   | undefined
 
+interface SchematicItemTarget {
+  uuid?: string
+  ref?: string
+  pin?: string
+}
+
 interface SchematicViolation {
   code: string
   severity: string
   message: string
   refs: string[]
   nets: string[]
+  items: SchematicItemTarget[]
 }
 
 interface SchematicFocus {
   refs: string[]
   nets: string[]
+  items: SchematicItemTarget[]
   nonce: number
+}
+
+function itemTargets(value: unknown): SchematicItemTarget[] {
+  if (!Array.isArray(value)) return []
+  const targets: SchematicItemTarget[] = []
+  for (const item of value) {
+    if (!isRecord(item)) continue
+    const target: SchematicItemTarget = {
+      ...(typeof item.uuid === 'string' ? { uuid: item.uuid } : {}),
+      ...(typeof item.ref === 'string' ? { ref: item.ref } : {}),
+      ...(typeof item.pin === 'string' ? { pin: item.pin } : {}),
+    }
+    if (target.uuid !== undefined || target.ref !== undefined) targets.push(target)
+  }
+  return targets
+}
+
+function pinTargetsFor(
+  schematic: CanvasSchematicOutcome | undefined,
+  items: SchematicItemTarget[],
+): { ref: string; pin: string; x: number; y: number }[] {
+  if (schematic === undefined) return []
+  const result: { ref: string; pin: string; x: number; y: number }[] = []
+  for (const pin of schematic.pins) {
+    const matched = items.some(
+      (item) =>
+        (item.uuid !== undefined && pin.uuid === item.uuid) ||
+        (item.ref === pin.ref && item.pin === pin.pin),
+    )
+    if (!matched) continue
+    if (result.some((entry) => entry.ref === pin.ref && entry.pin === pin.pin)) continue
+    result.push({ ref: pin.ref, pin: pin.pin, x: pin.x, y: pin.y })
+  }
+  return result
 }
 
 function stringList(value: unknown): string[] {
@@ -160,21 +202,30 @@ function stringList(value: unknown): string[] {
 }
 
 /** Aggregate ERC/DRC refs and nets attached to one executor check. */
-function checkSchematicTargets(check: GateCheck): { refs: string[]; nets: string[] } {
+function checkSchematicTargets(
+  check: GateCheck,
+): { refs: string[]; nets: string[]; items: SchematicItemTarget[] } {
   const refs = new Set<string>()
   const nets = new Set<string>()
+  const items: SchematicItemTarget[] = []
   const violations = check.details.violations
   if (Array.isArray(violations)) {
     for (const entry of violations) {
       if (!isRecord(entry)) continue
       for (const ref of stringList(entry.refs)) refs.add(ref)
       for (const net of stringList(entry.nets)) nets.add(net)
+      items.push(...itemTargets(entry.items))
     }
   }
-  return { refs: [...refs], nets: [...nets] }
+  return { refs: [...refs], nets: [...nets], items }
 }
 
 /** Build the violation list shown beside the schematic. */
+function hasSchematicTargets(check: GateCheck): boolean {
+  const targets = checkSchematicTargets(check)
+  return targets.refs.length + targets.nets.length + targets.items.length > 0
+}
+
 function schematicViolations(report: GateReport | undefined): SchematicViolation[] {
   if (report === undefined) return []
   const result: SchematicViolation[] = []
@@ -184,7 +235,8 @@ function schematicViolations(report: GateReport | undefined): SchematicViolation
       if (!isRecord(entry)) continue
       const refs = stringList(entry.refs)
       const nets = stringList(entry.nets)
-      if (refs.length === 0 && nets.length === 0) continue
+      const items = itemTargets(entry.items)
+      if (refs.length === 0 && nets.length === 0 && items.length === 0) continue
       result.push({
         code: check.check,
         severity: typeof entry.severity === 'string' ? entry.severity : 'unknown',
@@ -193,6 +245,7 @@ function schematicViolations(report: GateReport | undefined): SchematicViolation
         }`,
         refs,
         nets,
+        items,
       })
     }
   }
@@ -544,7 +597,7 @@ export function HermodCanvas(
 
   const locateSchematicFromEvidence = (check: GateCheck): void => {
     const targets = checkSchematicTargets(check)
-    if (targets.refs.length === 0 && targets.nets.length === 0) return
+    if (!hasSchematicTargets(check)) return
     setStage('electrical')
     setCardFocus({ executor: check.executor, check: check.check })
     setSchematicFocus({ ...targets, nonce: Date.now() })
@@ -1175,11 +1228,7 @@ function ExecutorBoard({
                     }
                     canLocate={annotationCount(check) > 0}
                     onLocate={onLocateEvidence}
-                    canLocateSchematic={
-                      checkSchematicTargets(check).refs.length +
-                        checkSchematicTargets(check).nets.length >
-                      0
-                    }
+                    canLocateSchematic={hasSchematicTargets(check)}
                     onLocateSchematic={onLocateSchematic}
                     onFocus={onFocus}
                   />
@@ -1560,6 +1609,9 @@ function SchematicView({
   const hostRef = useRef<HTMLDivElement | null>(null)
   const [activeNet, setActiveNet] = useState<string | undefined>(undefined)
   const [activeRef, setActiveRef] = useState<string | undefined>(undefined)
+  const [activePins, setActivePins] = useState<
+    { ref: string; pin: string; x: number; y: number }[]
+  >([])
   const [zoom, setZoom] = useState(1)
   const markup = useMemo(
     () => (schematic === undefined ? '' : sanitizeSchematicSvg(schematic.svg)),
@@ -1577,10 +1629,12 @@ function SchematicView({
   const wireKey = activeWires
     .map((wire) => `${wire.x1},${wire.y1},${wire.x2},${wire.y2}`)
     .join(';')
+  const activePinKey = activePins.map((pin) => `${pin.ref}.${pin.pin}`).join('|')
 
   useEffect(() => {
     if (focus === undefined) return
     setActiveRef(focus.refs[0])
+    setActivePins(pinTargetsFor(schematic, focus.items))
     setZoom(2.5)
     const net =
       schematic?.nets.find((entry) => focus.nets.includes(entry.name)) ??
@@ -1623,6 +1677,22 @@ function SchematicView({
       }
     }
   }, [markup, wireKey])
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (host === null) return
+    for (const marker of host.querySelectorAll('.hermod-svg-pin-hit')) marker.remove()
+    const svg = host.querySelector('svg')
+    if (svg === null || activePins.length === 0) return
+    for (const pin of activePins) {
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+      circle.setAttribute('cx', String(pin.x))
+      circle.setAttribute('cy', String(pin.y))
+      circle.setAttribute('r', '0.9')
+      circle.setAttribute('class', 'hermod-svg-pin-hit')
+      svg.appendChild(circle)
+    }
+  }, [markup, activePinKey])
 
   useEffect(() => {
     const host = hostRef.current
@@ -1712,6 +1782,7 @@ function SchematicView({
                           type="button"
                           onClick={() => {
                             setActiveRef(violation.refs[0])
+                            setActivePins(pinTargetsFor(schematic, violation.items))
                             const net =
                               schematic.nets.find((entry) =>
                                 violation.nets.includes(entry.name),
@@ -1747,6 +1818,7 @@ function SchematicView({
                     onClick={() => {
                       setActiveNet(undefined)
                       setActiveRef(undefined)
+                      setActivePins([])
                     }}
                   >
                     清除高亮
@@ -1770,6 +1842,7 @@ function SchematicView({
                         onClick={() => {
                           setActiveNet(active ? undefined : net.code)
                           setActiveRef(undefined)
+                          setActivePins([])
                         }}
                       >
                         <strong>{net.name}</strong>

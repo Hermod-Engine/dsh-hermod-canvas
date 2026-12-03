@@ -98,6 +98,50 @@ function snapshot(overrides: Partial<CanvasSnapshot> = {}): CanvasSnapshot {
                   description: 'Pin not connected',
                   refs: ['R1'],
                   nets: ['GND'],
+                  items: [
+                    {
+                      description: 'Symbol R1 pin 2',
+                      uuid: 'pin-uuid-r1',
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          {
+            executor: 'thor',
+            check: 'drc',
+            tool: 'thor_run_drc',
+            passed: false,
+            library_version: 'hermod-thor-kicad-check@0.1.0',
+            errors: [
+              {
+                code: 'DRC_ERROR',
+                message: 'shorting_items: F.Cu pad short',
+                refDes: 'R1',
+              },
+            ],
+            evidence: [],
+            details: {
+              violations: [
+                {
+                  severity: 'error',
+                  type: 'shorting_items',
+                  description: 'F.Cu pad short',
+                  refs: ['R1'],
+                  nets: ['GND'],
+                  items: [
+                    {
+                      description: 'Pad 2 of R1 on F.Cu [GND]',
+                      ref: 'R1',
+                      pin: '2',
+                      net: 'GND',
+                    },
+                    {
+                      description: 'Footprint R1',
+                      ref: 'R1',
+                    },
+                  ],
                 },
               ],
             },
@@ -184,6 +228,7 @@ function makeRpc(canvas: CanvasSnapshot): FakeRpc {
                   y: 96.19,
                   netCode: '1',
                   netName: 'GND',
+                  uuid: 'pin-uuid-r1',
                 },
               ],
               components: [{ ref: 'R1', value: '10k', footprint: 'R_0603' }],
@@ -254,7 +299,9 @@ describe('Hermod canvas panel', () => {
     await waitFor(() => {
       expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
     })
-    expect(view.view.getByText(/Mimir 推荐 · A 级/)).toBeTruthy()
+    await waitFor(() => {
+      expect(view.view.getByText(/Mimir 推荐 · A 级/)).toBeTruthy()
+    })
     expect(view.view.getByText(/USB 供电余量不足/)).toBeTruthy()
     expect(view.view.getByText('Critical')).toBeTruthy()
     expect(fake.calls.map((call) => call.endpoint)).toEqual(
@@ -323,17 +370,51 @@ describe('Hermod canvas panel', () => {
 
     fireEvent.click(view.view.getByText('电子设计').closest('button')!)
     await waitFor(() => {
-      expect(view.view.getByText('定位原理图')).toBeTruthy()
+      const cards = view.container.querySelectorAll('.hermod-card')
+      expect(cards.length).toBe(2)
     })
     expect(view.container.textContent).toContain('pin_not_connected')
 
-    fireEvent.click(view.view.getByText('定位原理图'))
+    const ercCard = [...view.container.querySelectorAll('.hermod-card')].find(
+      (card) => card.querySelector('strong')?.textContent === 'thor_run_erc',
+    )
+    const locate = [...(ercCard?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === '定位原理图',
+    )
+    fireEvent.click(locate!)
     await waitFor(() => {
       expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.schematic')
       const hit = view.container.querySelector('.hermod-svg-hit')
       expect(hit?.querySelector('desc')?.textContent).toBe('R1')
+      expect(view.container.querySelectorAll('.hermod-svg-pin-hit')).toHaveLength(1)
     })
     expect(view.container.querySelector('.hermod-card[data-active]')).not.toBeNull()
+  })
+
+  it('locates a DRC pad on its schematic pin', async () => {
+    const { view } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+
+    fireEvent.click(view.view.getByText('电子设计').closest('button')!)
+    await waitFor(() => {
+      const cards = view.container.querySelectorAll('.hermod-card')
+      expect(cards.length).toBe(2)
+    })
+
+    const drcCard = [...view.container.querySelectorAll('.hermod-card')].find(
+      (card) => card.querySelector('strong')?.textContent === 'thor_run_drc',
+    )
+    const locate = [...(drcCard?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === '定位原理图',
+    )
+    fireEvent.click(locate!)
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-svg-pin-hit')).toHaveLength(1)
+    })
+    const hit = view.container.querySelector('.hermod-svg-hit')
+    expect(hit?.querySelector('desc')?.textContent).toBe('R1')
   })
 
   it('switches from sourcing to the mechanical stage editor', async () => {

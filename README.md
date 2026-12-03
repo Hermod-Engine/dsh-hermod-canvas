@@ -2,7 +2,7 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（P9：导线级高亮与违规定位）
+## 当前状态（P10：DRC 焊盘映射与引脚级定位）
 
 已实现：
 
@@ -21,6 +21,7 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 - 证据↔几何联动（P6）：几何视图提供标注列表（干涉区域/DRC 点），点击即聚焦并高亮为黄色；证据卡的「定位几何」按钮会跳转机械阶段并聚焦对应标注，支持清除定位。机械 `interferenceRegions` 与电气 DRC `violations[].items[].pos` 可直接聚焦——相机对准干涉区/DRC 点并在两套渲染路径中高亮，干涉体积来自门禁 `details.interferenceRegions[].volume`；
 - 导线级网络高亮（P9）：Thor 解析 `.kicad_sch` 的导线/结点/标签/符号引脚连通性并映射到网表；画布在选中网络时不仅高亮参考位号，还按坐标匹配 KiCad SVG 的导线 `<path>` 并描边为橙色，网络列表显示每个网络的导线段数；
 - 违规定位（P9）：Thor 的 ERC/DRC 违规归一化出 `refs`/`nets`；电子阶段证据卡新增「定位原理图」，点击后加载原理图、自动 250% 放大并滚动到首个违规元件，高亮全部违规参考位号与相连网络；原理图侧同时展示「违规定位」列表（严重级、检查名、元件/网络），点选即聚焦；
+- 焊盘映射与引脚级定位（P10）：Thor 把 DRC item 的 PCB 焊盘 UUID 映射为 `ref`/`pin`/`net`（无 UUID 时按位置+网络回退）；画布用 ERC item UUID 与 DRC `ref+pin` 对齐 `canvas.schematic.pins[]`，在原理图对应引脚位置叠加橙色标记，只有明确指向某引脚的 item 才会标记（封装级 item 只高亮元件，不再误标该位号的全部引脚）；真实 DSH 验证：短路板 DRC 定位精确标记 J1.1/J2.1，ERC 定位按 UUID 标记 4 个相关引脚，无控制台错误；
 - 原理图视图（P8）：电子阶段通过 `canvas.schematic` 加载 Thor 导出的 KiCad SVG 与解析后的网表；SVG 先去除脚本/事件属性再内联，网络列表点选后按网表节点把对应参考位号的 `<desc>` 文本组高亮为橙色，元件列表点选反向标记相关网络，支持 1×–4× 缩放；KiCad SVG 不携带网络几何 id，导线级高亮需要额外解析 `.kicad_sch` 坐标；
 - 客户端测试（P8）：接入官方 `@deepseek-ai/dsh-client-test-runtime`（`SlotTestRuntime` + jsdom），以真实 `apply` 注册路径挂载 `HermodCanvas`，覆盖实时画布/推荐/热点渲染、决策问答 RPC、阶段切换、原理图 SVG 加载与网络高亮；vitest 通过 alias 把 DSH `/client` 入口指向源码并补齐 UI 依赖闭包；
 - 双向定位与多视图（P7）：几何场景内的干涉框与 DRC 标记可直接点选（three.js 射线拾取 / Canvas2D 最近标注拾取），反查并激活对应证据卡；标注列表点选同样联动证据卡与「标注来源」横幅，清除定位会同时清空证据卡高亮；新增「3D 装配 / PCB 顶视」视图切换，PCB 顶视基于真实 STEP 网格做俯视投影，同样支持标注点选与定位。
@@ -85,5 +86,5 @@ npx @deepseek-ai/dsh@0.2.2-rc.5 --patch /tmp/hermod-canvas.cordis.yml --profile 
 
 ## 后续
 
-1. DRC 焊盘 UUID → 原理图符号引脚的精确映射（当前 DRC 通过描述文本提取 `refs`/`nets`）。
-2. 违规引脚级定位：用 ERC item UUID 对齐 `pins[]`，把高亮收敛到具体引脚。
+1. 多页原理图：`canvas.schematic` 合并层次页并保留每页坐标，画布提供页切换。
+2. 引脚级双向选择：点击原理图引脚反查命中它的 ERC/DRC 违规项。

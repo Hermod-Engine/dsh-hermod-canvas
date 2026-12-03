@@ -507,6 +507,13 @@
   stroke: #ff9f00 !important;
 }
 
+.hermod-schematic-svg .hermod-svg-pin-hit {
+  fill: rgba(255, 159, 0, 0.18);
+  stroke: #ff7a00;
+  stroke-width: 0.35;
+  pointer-events: none;
+}
+
 .hermod-schematic-svg path.hermod-svg-wire-hit {
   stroke: #ff7a00 !important;
   stroke-width: 1.6 !important;
