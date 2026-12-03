@@ -68,7 +68,44 @@ function snapshot(overrides: Partial<CanvasSnapshot> = {}): CanvasSnapshot {
         createdAt: NOW,
       },
     ],
-    gateReports: [],
+    gateReports: [
+      {
+        stage: 'electrical',
+        at: NOW,
+        passed: false,
+        blockingKind: 'executor_failed',
+        blockingReason: 'ERC reported pin_not_connected.',
+        checks: [
+          {
+            executor: 'thor',
+            check: 'erc',
+            tool: 'thor_run_erc',
+            passed: false,
+            library_version: 'hermod-thor-kicad-check@0.1.0',
+            errors: [
+              {
+                code: 'ERC_ERROR',
+                message: 'pin_not_connected: Pin not connected',
+                refDes: 'R1',
+              },
+            ],
+            evidence: [],
+            details: {
+              violations: [
+                {
+                  severity: 'error',
+                  type: 'pin_not_connected',
+                  description: 'Pin not connected',
+                  refs: ['R1'],
+                  nets: ['GND'],
+                },
+              ],
+            },
+          },
+        ],
+        evidence: [],
+      },
+    ],
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,
@@ -119,6 +156,7 @@ function makeRpc(canvas: CanvasSnapshot): FakeRpc {
                 '<svg xmlns="http://www.w3.org/2000/svg">',
                 '<g class="stroked-text"><desc>R1</desc><path d="M0 0L4 4"/></g>',
                 '<g class="stroked-text"><desc>10k</desc><path d="M1 1L2 2"/></g>',
+                '<path d="M100.0000 96.1900 L110.0000 96.1900" />',
                 '</svg>',
               ].join(''),
               svgBytes: 200,
@@ -126,6 +164,28 @@ function makeRpc(canvas: CanvasSnapshot): FakeRpc {
               componentCount: 1,
               netCount: 1,
               truncated: false,
+              wireCount: 1,
+              geometryTruncated: false,
+              wires: [
+                {
+                  code: '1',
+                  name: 'GND',
+                  x1: 100,
+                  y1: 96.19,
+                  x2: 110,
+                  y2: 96.19,
+                },
+              ],
+              pins: [
+                {
+                  ref: 'R1',
+                  pin: '2',
+                  x: 100,
+                  y: 96.19,
+                  netCode: '1',
+                  netName: 'GND',
+                },
+              ],
               components: [{ ref: 'R1', value: '10k', footprint: 'R_0603' }],
               nets: [
                 {
@@ -243,6 +303,7 @@ describe('Hermod canvas panel', () => {
     await waitFor(() => {
       const hit = view.container.querySelector('.hermod-svg-hit')
       expect(hit?.querySelector('desc')?.textContent).toBe('R1')
+      expect(view.container.querySelector('.hermod-svg-wire-hit')).not.toBeNull()
     })
 
     fireEvent.click(view.view.getByText('R1 · 10k'))
@@ -252,6 +313,27 @@ describe('Hermod canvas panel', () => {
       )
       expect(active?.textContent).toContain('R1')
     })
+  })
+
+  it('locates an ERC violation on the schematic from the evidence card', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+
+    fireEvent.click(view.view.getByText('电子设计').closest('button')!)
+    await waitFor(() => {
+      expect(view.view.getByText('定位原理图')).toBeTruthy()
+    })
+    expect(view.container.textContent).toContain('pin_not_connected')
+
+    fireEvent.click(view.view.getByText('定位原理图'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.schematic')
+      const hit = view.container.querySelector('.hermod-svg-hit')
+      expect(hit?.querySelector('desc')?.textContent).toBe('R1')
+    })
+    expect(view.container.querySelector('.hermod-card[data-active]')).not.toBeNull()
   })
 
   it('switches from sourcing to the mechanical stage editor', async () => {

@@ -507,6 +507,11 @@
   stroke: #ff9f00 !important;
 }
 
+.hermod-schematic-svg path.hermod-svg-wire-hit {
+  stroke: #ff7a00 !important;
+  stroke-width: 1.6 !important;
+}
+
 .hermod-schematic-svg .hermod-svg-hit {
   filter: drop-shadow(0 0 1.2px #ff9f00);
 }
@@ -569,6 +574,38 @@
 .hermod-schematic-nets li button[data-active] {
   border-color: color-mix(in srgb, #ff9f00 60%, transparent);
   background: color-mix(in srgb, #ff9f00 12%, transparent);
+}
+
+.hermod-schematic-violations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 160px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hermod-schematic-violations li button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, #ff5f56 34%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, #ff5f56 7%, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hermod-schematic-violations li button small {
+  font-size: 10px;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
 }
 
 .hermod-schematic-components {

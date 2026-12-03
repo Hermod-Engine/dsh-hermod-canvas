@@ -139,6 +139,66 @@ type GeometryFocus =
   | { kind: 'drc'; index: number }
   | undefined
 
+interface SchematicViolation {
+  code: string
+  severity: string
+  message: string
+  refs: string[]
+  nets: string[]
+}
+
+interface SchematicFocus {
+  refs: string[]
+  nets: string[]
+  nonce: number
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : []
+}
+
+/** Aggregate ERC/DRC refs and nets attached to one executor check. */
+function checkSchematicTargets(check: GateCheck): { refs: string[]; nets: string[] } {
+  const refs = new Set<string>()
+  const nets = new Set<string>()
+  const violations = check.details.violations
+  if (Array.isArray(violations)) {
+    for (const entry of violations) {
+      if (!isRecord(entry)) continue
+      for (const ref of stringList(entry.refs)) refs.add(ref)
+      for (const net of stringList(entry.nets)) nets.add(net)
+    }
+  }
+  return { refs: [...refs], nets: [...nets] }
+}
+
+/** Build the violation list shown beside the schematic. */
+function schematicViolations(report: GateReport | undefined): SchematicViolation[] {
+  if (report === undefined) return []
+  const result: SchematicViolation[] = []
+  for (const check of report.checks) {
+    if (check.executor !== 'thor' || !Array.isArray(check.details.violations)) continue
+    for (const entry of check.details.violations) {
+      if (!isRecord(entry)) continue
+      const refs = stringList(entry.refs)
+      const nets = stringList(entry.nets)
+      if (refs.length === 0 && nets.length === 0) continue
+      result.push({
+        code: check.check,
+        severity: typeof entry.severity === 'string' ? entry.severity : 'unknown',
+        message: `${typeof entry.type === 'string' ? entry.type : 'violation'}: ${
+          typeof entry.description === 'string' ? entry.description : ''
+        }`,
+        refs,
+        nets,
+      })
+    }
+  }
+  return result
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -281,6 +341,7 @@ export function HermodCanvas(
   const [meshBusy, setMeshBusy] = useState(false)
   const [meshError, setMeshError] = useState<string | undefined>(undefined)
   const [schematic, setSchematic] = useState<CanvasSchematicOutcome | undefined>(undefined)
+  const [schematicFocus, setSchematicFocus] = useState<SchematicFocus | undefined>(undefined)
   const [schematicBusy, setSchematicBusy] = useState(false)
   const [schematicError, setSchematicError] = useState<string | undefined>(undefined)
   const [geometryFocus, setGeometryFocus] = useState<GeometryFocus>(undefined)
@@ -293,6 +354,7 @@ export function HermodCanvas(
     setMeshError(undefined)
     setSchematic(undefined)
     setSchematicError(undefined)
+    setSchematicFocus(undefined)
     setGeometryFocus(undefined)
     setCardFocus(undefined)
   }, [canvas?.id, canvas?.revision])
@@ -478,6 +540,15 @@ export function HermodCanvas(
     } finally {
       setSchematicBusy(false)
     }
+  }
+
+  const locateSchematicFromEvidence = (check: GateCheck): void => {
+    const targets = checkSchematicTargets(check)
+    if (targets.refs.length === 0 && targets.nets.length === 0) return
+    setStage('electrical')
+    setCardFocus({ executor: check.executor, check: check.check })
+    setSchematicFocus({ ...targets, nonce: Date.now() })
+    if (schematic === undefined && !schematicBusy) void loadSchematic()
   }
 
   const locateFromEvidence = (check: GateCheck): void => {
@@ -672,7 +743,9 @@ export function HermodCanvas(
               schematic={schematic}
               schematicBusy={schematicBusy}
               schematicError={schematicError}
+              schematicFocus={schematicFocus}
               onLoadSchematic={() => void loadSchematic()}
+              onLocateSchematic={locateSchematicFromEvidence}
               onFocus={(check) => void focusEvidence(check)}
               onShowSourcing={() => setStage('sourcing')}
               onRun={(contract) => void runGate(current.id, contract)}
@@ -930,7 +1003,9 @@ function ExecutorBoard({
   schematic,
   schematicBusy,
   schematicError,
+  schematicFocus,
   onLoadSchematic,
+  onLocateSchematic,
   onFocus,
   onShowSourcing,
   onRun,
@@ -959,7 +1034,9 @@ function ExecutorBoard({
   schematic: CanvasSchematicOutcome | undefined
   schematicBusy: boolean
   schematicError: string | undefined
+  schematicFocus: SchematicFocus | undefined
   onLoadSchematic: () => void
+  onLocateSchematic: (check: GateCheck) => void
   onFocus: (check: GateCheck) => void
   onShowSourcing: () => void
   onRun: (contract: Record<string, unknown>) => void
@@ -1008,6 +1085,8 @@ function ExecutorBoard({
           schematic={schematic}
           busy={schematicBusy}
           error={schematicError}
+          focus={schematicFocus}
+          violations={schematicViolations(report)}
           onLoad={onLoadSchematic}
         />
       ) : null}
@@ -1096,6 +1175,12 @@ function ExecutorBoard({
                     }
                     canLocate={annotationCount(check) > 0}
                     onLocate={onLocateEvidence}
+                    canLocateSchematic={
+                      checkSchematicTargets(check).refs.length +
+                        checkSchematicTargets(check).nets.length >
+                      0
+                    }
+                    onLocateSchematic={onLocateSchematic}
                     onFocus={onFocus}
                   />
                 ))
@@ -1461,11 +1546,15 @@ function SchematicView({
   schematic,
   busy,
   error,
+  focus,
+  violations,
   onLoad,
 }: {
   schematic: CanvasSchematicOutcome | undefined
   busy: boolean
   error: string | undefined
+  focus: SchematicFocus | undefined
+  violations: SchematicViolation[]
   onLoad: () => void
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null)
@@ -1481,6 +1570,59 @@ function SchematicView({
   const highlighted = new Set<string>(activeNetEntry?.nodes.map((node) => node.ref) ?? [])
   if (activeRef !== undefined) highlighted.add(activeRef)
   const highlightKey = [...highlighted].sort().join('|')
+  const activeWires =
+    activeNet === undefined
+      ? []
+      : (schematic?.wires ?? []).filter((wire) => wire.code === activeNet)
+  const wireKey = activeWires
+    .map((wire) => `${wire.x1},${wire.y1},${wire.x2},${wire.y2}`)
+    .join(';')
+
+  useEffect(() => {
+    if (focus === undefined) return
+    setActiveRef(focus.refs[0])
+    setZoom(2.5)
+    const net =
+      schematic?.nets.find((entry) => focus.nets.includes(entry.name)) ??
+      schematic?.nets.find((entry) =>
+        entry.nodes.some((node) => focus.refs.includes(node.ref)),
+      )
+    setActiveNet(net?.code)
+  }, [focus, schematic])
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (host === null) return
+    for (const hit of host.querySelectorAll('.hermod-svg-wire-hit')) {
+      hit.classList.remove('hermod-svg-wire-hit')
+    }
+    if (activeWires.length === 0) return
+    const near = (left: number, right: number): boolean => Math.abs(left - right) <= 0.02
+    const matches = (x1: number, y1: number, x2: number, y2: number): boolean =>
+      activeWires.some(
+        (wire) =>
+          (near(wire.x1, x1) && near(wire.y1, y1) && near(wire.x2, x2) && near(wire.y2, y2)) ||
+          (near(wire.x1, x2) && near(wire.y1, y2) && near(wire.x2, x1) && near(wire.y2, y1)),
+      )
+    for (const path of host.querySelectorAll('path')) {
+      const data = path.getAttribute('d')
+      if (data === null) continue
+      const numbers = (data.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
+      for (let index = 0; index + 3 < numbers.length; index += 2) {
+        if (
+          matches(
+            numbers[index] ?? 0,
+            numbers[index + 1] ?? 0,
+            numbers[index + 2] ?? 0,
+            numbers[index + 3] ?? 0,
+          )
+        ) {
+          path.classList.add('hermod-svg-wire-hit')
+          break
+        }
+      }
+    }
+  }, [markup, wireKey])
 
   useEffect(() => {
     const host = hostRef.current
@@ -1489,13 +1631,21 @@ function SchematicView({
       hit.classList.remove('hermod-svg-hit')
     }
     if (highlighted.size === 0) return
+    let first: Element | undefined
     for (const desc of host.querySelectorAll('desc')) {
       const ref = desc.textContent?.trim()
       if (ref !== undefined && highlighted.has(ref)) {
-        desc.closest('g')?.classList.add('hermod-svg-hit')
+        const group = desc.closest('g')
+        group?.classList.add('hermod-svg-hit')
+        first ??= group ?? undefined
       }
     }
-  }, [markup, highlightKey])
+    if (focus === undefined || first === undefined) return
+    const rect = first.getBoundingClientRect()
+    const frame = host.getBoundingClientRect()
+    host.scrollLeft += rect.left - frame.left - frame.width / 2 + rect.width / 2
+    host.scrollTop += rect.top - frame.top - frame.height / 2 + rect.height / 2
+  }, [markup, highlightKey, zoom, focus])
 
   return (
     <section className="hermod-schematic" aria-label="原理图">
@@ -1550,6 +1700,44 @@ function SchematicView({
               dangerouslySetInnerHTML={{ __html: markup }}
             />
             <div className="hermod-schematic-nets">
+              {violations.length === 0 ? null : (
+                <>
+                  <header>
+                    <strong>{`违规定位（${violations.length}）`}</strong>
+                  </header>
+                  <ul className="hermod-schematic-violations">
+                    {violations.map((violation, index) => (
+                      <li key={`${violation.code}.${index}`}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveRef(violation.refs[0])
+                            const net =
+                              schematic.nets.find((entry) =>
+                                violation.nets.includes(entry.name),
+                              ) ??
+                              schematic.nets.find((entry) =>
+                                entry.nodes.some((node) =>
+                                  violation.refs.includes(node.ref),
+                                ),
+                              )
+                            setActiveNet(net?.code)
+                          }}
+                        >
+                          <strong>{`${violation.severity} · ${violation.code}`}</strong>
+                          <small>{violation.message}</small>
+                          {violation.refs.length === 0 ? null : (
+                            <small>{`元件：${violation.refs.join(', ')}`}</small>
+                          )}
+                          {violation.nets.length === 0 ? null : (
+                            <small>{`网络：${violation.nets.join(', ')}`}</small>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               <header>
                 <strong>{`网络（${schematic.netCount}）`}</strong>
                 {activeNet === undefined && activeRef === undefined ? null : (
@@ -1586,7 +1774,9 @@ function SchematicView({
                       >
                         <strong>{net.name}</strong>
                         <small>
-                          {`#${net.code} · ${net.nodes
+                          {`#${net.code} · ${
+                            schematic.wires.filter((wire) => wire.code === net.code).length
+                          } 段 · ${net.nodes
                             .map((node) => `${node.ref}.${node.pin}`)
                             .join(', ')}`}
                         </small>
@@ -1627,6 +1817,10 @@ function SchematicView({
               <dd>{schematic.netCount}</dd>
             </div>
             <div>
+              <dt>导线</dt>
+              <dd>{schematic.wireCount}</dd>
+            </div>
+            <div>
               <dt>SVG</dt>
               <dd>{`${schematic.svgBytes} B`}</dd>
             </div>
@@ -1634,7 +1828,7 @@ function SchematicView({
               <dt>库版本</dt>
               <dd>{schematic.libraryVersion}</dd>
             </div>
-            {schematic.truncated ? (
+            {schematic.truncated || schematic.geometryTruncated ? (
               <div>
                 <dt>截断</dt>
                 <dd>是</dd>
@@ -2318,12 +2512,16 @@ function EvidenceCard({
   active,
   canLocate,
   onLocate,
+  canLocateSchematic,
+  onLocateSchematic,
   onFocus,
 }: {
   check: GateCheck
   active: boolean
   canLocate: boolean
   onLocate: (check: GateCheck) => void
+  canLocateSchematic: boolean
+  onLocateSchematic: (check: GateCheck) => void
   onFocus: (check: GateCheck) => void
 }) {
   return (
@@ -2341,6 +2539,15 @@ function EvidenceCard({
         {canLocate ? (
           <button type="button" className="hermod-link" onClick={() => onLocate(check)}>
             定位几何
+          </button>
+        ) : null}
+        {canLocateSchematic ? (
+          <button
+            type="button"
+            className="hermod-link"
+            onClick={() => onLocateSchematic(check)}
+          >
+            定位原理图
           </button>
         ) : null}
       </header>
