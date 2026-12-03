@@ -3097,3 +3097,64 @@
   background: Canvas;
   color: inherit;
 }
+
+.hermod-visual-deck {
+  flex: none;
+  height: 380px;
+  border-top: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+  background: Canvas;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.hermod-visual-deck > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
+}
+
+.hermod-visual-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.hermod-visual-tabs button {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: color-mix(in srgb, CanvasText 60%, transparent);
+  font: inherit;
+  font-size: 10px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.hermod-visual-tabs button[data-active] {
+  background: color-mix(in srgb, CanvasText 8%, Canvas);
+  border-color: color-mix(in srgb, CanvasText 16%, transparent);
+  color: CanvasText;
+  font-weight: 600;
+}
+
+.hermod-visual-source {
+  flex: 1;
+  font-size: 9.5px;
+  color: color-mix(in srgb, CanvasText 50%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hermod-visual-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.hermod-visual-body .hermod-schematic,
+.hermod-visual-body .hermod-geometry {
+  height: 100%;
+}

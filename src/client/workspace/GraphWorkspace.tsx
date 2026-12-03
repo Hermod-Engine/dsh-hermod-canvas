@@ -21,6 +21,7 @@ import type { SelectionController } from '../features/selection/SelectionPanel.j
 import type { DebugController } from '../features/debug/DebugPanel.js'
 import type { EvidenceController } from '../features/evidence/EvidencePanel.js'
 import type { InspectorTab } from './Inspector.js'
+import { VisualDeck, type VisualRequest } from '../features/visual/VisualDeck.js'
 
 const DRAWING_LABELS: Record<DrawingArtifact, string> = {
   schematic: '原理图',
@@ -48,7 +49,6 @@ export function GraphWorkspace({
   onExitClassic,
   selectionController,
   debug,
-  locateEvidence,
 }: {
   canvas: CanvasSnapshot | undefined
   api: CanvasApi
@@ -68,10 +68,6 @@ export function GraphWorkspace({
     ) => void
     onResolve: (caseId: string, resolution: 'passed' | 'failed', evidence: string) => void
     onApplyUpgrades: (caseId: string, upgradeIds: string[]) => void
-  }
-  locateEvidence: {
-    schematic: (check: GateCheck) => void
-    geometry: (check: GateCheck) => void
   }
 }) {
   const [projection, setProjection] = useState<WorkspaceProjection | undefined>(undefined)
@@ -93,6 +89,7 @@ export function GraphWorkspace({
   const [tabRequest, setTabRequest] = useState<
     { tab: InspectorTab; nonce: number } | undefined
   >(undefined)
+  const [visualRequest, setVisualRequest] = useState<VisualRequest | undefined>(undefined)
 
   useEffect(() => {
     if (canvas === undefined) {
@@ -193,8 +190,10 @@ export function GraphWorkspace({
           reports: canvas.gateReports ?? [],
           runningStage: gateStage,
           onRunGate: (stage) => void runGate(stage),
-          onLocateSchematic: locateEvidence.schematic,
-          onLocateGeometry: locateEvidence.geometry,
+          onLocateSchematic: (check: GateCheck) =>
+            setVisualRequest({ kind: 'schematic', check, nonce: Date.now() }),
+          onLocateGeometry: (check: GateCheck) =>
+            setVisualRequest({ kind: 'geometry', check, nonce: Date.now() }),
         }
 
   const answerDecision = async (
@@ -468,6 +467,14 @@ export function GraphWorkspace({
               onNavigate={navigate}
               onToggleDomain={toggleDomain}
             />
+            {visualRequest === undefined ? null : (
+              <VisualDeck
+                canvas={canvas}
+                api={api}
+                request={visualRequest}
+                onClose={() => setVisualRequest(undefined)}
+              />
+            )}
             <Dock
               tasks={drawingTasks}
               batchBusy={drawingBusy === 'all'}

@@ -1467,7 +1467,8 @@ describe('Hermod canvas panel', () => {
     fireEvent.click(locate!)
     await waitFor(() => {
       expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.schematic')
-      expect(view.container.querySelector('.hermod-stages')).toBeTruthy()
+      expect(view.container.querySelector('.hermod-visual-deck')).toBeTruthy()
+      expect(view.container.querySelector('.hermod-visual-deck svg')).toBeTruthy()
     })
   })
 
