@@ -36,12 +36,14 @@ export function GraphNodeView({
   onSelect,
   onNavigate,
   onToggleDomain,
+  onDropCard,
 }: {
   layout: LayoutNode
   selected: boolean
   onSelect: (nodeId: string) => void
   onNavigate: (nodeId: string, key: string) => void
   onToggleDomain?: (nodeId: string) => void
+  onDropCard?: ((cardId: string, targetCardId: string) => void) | undefined
 }) {
   const { node } = layout
   const badges = node.badges
@@ -67,7 +69,23 @@ export function GraphNodeView({
         width: layout.width,
         height: layout.height,
       }}
+      draggable={node.kind === 'card' && node.cardId !== undefined}
       onClick={() => onSelect(node.id)}
+      onDragStart={(event) => {
+        if (node.cardId === undefined) return
+        event.dataTransfer.setData('text/hermod-card', node.cardId)
+        event.dataTransfer.effectAllowed = 'move'
+      }}
+      onDragOver={(event) => {
+        if (node.kind !== 'card' && node.kind !== 'domain') return
+        if (event.dataTransfer.types.includes('text/hermod-card')) event.preventDefault()
+      }}
+      onDrop={(event) => {
+        if (node.cardId === undefined || onDropCard === undefined) return
+        event.preventDefault()
+        const cardId = event.dataTransfer.getData('text/hermod-card')
+        if (cardId.length > 0) onDropCard(cardId, node.cardId)
+      }}
       onDoubleClick={() => {
         if (node.kind === 'domain') onToggleDomain?.(node.id)
       }}

@@ -1,4 +1,4 @@
-import type { CanvasStage, WorkspaceProjection } from '../api.js'
+import type { CanvasListItem, CanvasStage, WorkspaceProjection } from '../api.js'
 
 const LENSES: { id: CanvasStage | 'all'; label: string }[] = [
   { id: 'all', label: '全部' },
@@ -15,18 +15,61 @@ export function WorkspaceHeader({
   lens,
   onLens,
   onRefresh,
-  onExitClassic,
   loading,
+  canvases,
+  canvasId,
+  onOpenCanvas,
+  onNewCanvas,
+  onSearch,
+  onToggleHistory,
+  historyOpen,
 }: {
   projection: WorkspaceProjection | undefined
   lens: CanvasStage | 'all'
   onLens: (stage: CanvasStage | 'all') => void
   onRefresh: () => void
-  onExitClassic: () => void
   loading: boolean
+  canvases: CanvasListItem[]
+  canvasId: string | undefined
+  onOpenCanvas: (canvasId: string) => void
+  onNewCanvas: () => void
+  onSearch: () => void
+  onToggleHistory: () => void
+  historyOpen: boolean
 }) {
   return (
     <header className="hermod-workspace-head">
+      <div className="hermod-workspace-bar">
+        <label className="hermod-canvas-switch">
+          <span>画布</span>
+          <select
+            aria-label="切换画布"
+            value={canvasId ?? ''}
+            onChange={(event) => onOpenCanvas(event.target.value)}
+          >
+            {canvases.length === 0 ? <option value="">暂无画布</option> : null}
+            {canvases.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.title} · r{entry.revision}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="hermod-button" onClick={onNewCanvas}>
+          新建画布
+        </button>
+        <button type="button" className="hermod-button" onClick={onSearch}>
+          搜索 ⌘K
+        </button>
+        <button
+          type="button"
+          className="hermod-button"
+          data-active={historyOpen || undefined}
+          onClick={onToggleHistory}
+        >
+          历史
+        </button>
+      </div>
       <div className="hermod-lens" role="group" aria-label="阶段镜头">
         {LENSES.map((entry) => (
           <button
@@ -54,9 +97,6 @@ export function WorkspaceHeader({
         )}
         <button type="button" className="hermod-button" onClick={onRefresh}>
           刷新工程图
-        </button>
-        <button type="button" className="hermod-button hermod-button--ghost" onClick={onExitClassic}>
-          经典面板
         </button>
       </div>
     </header>

@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import type {
   CanvasApi,
   CanvasDrawingPreview,
+  CanvasListItem,
   CanvasSnapshot,
   CanvasStage,
   DebugCase,
+  DesignCardStatus,
+  DesignEdgeKind,
   DrawingArtifact,
   GateCheck,
   UpgradeProposal,
@@ -14,6 +17,9 @@ import type {
 import { filterWorkspace, layoutWorkspace } from '../graph/layout.js'
 import { GraphCanvas } from '../graph/GraphCanvas.js'
 import { WorkspaceHeader } from './WorkspaceHeader.js'
+import { SearchPanel } from './SearchPanel.js'
+import { HistoryPanel } from './HistoryPanel.js'
+import type { WorkspaceSearchHit } from '../graph/search.js'
 import { Navigator } from './Navigator.js'
 import { Inspector } from './Inspector.js'
 import { Dock, DRAWING_ORDER, type DrawingTask } from './Dock.js'
@@ -21,6 +27,14 @@ import type { SelectionController } from '../features/selection/SelectionPanel.j
 import type { DebugController } from '../features/debug/DebugPanel.js'
 import type { EvidenceController } from '../features/evidence/EvidencePanel.js'
 import type { InspectorTab } from './Inspector.js'
+import { RequirementForm } from '../features/proposal/RequirementForm.js'
+import {
+  DEFAULT_REQUIREMENT,
+  readRequirement,
+  requirementPatch,
+  type Requirement,
+} from '../features/proposal/requirement.js'
+import type { TreeController } from '../features/tree/CardActions.js'
 import { VisualDeck, type VisualRequest } from '../features/visual/VisualDeck.js'
 
 const DRAWING_LABELS: Record<DrawingArtifact, string> = {
@@ -44,17 +58,27 @@ function sortTasks(tasks: DrawingTask[]): DrawingTask[] {
 export function GraphWorkspace({
   canvas,
   api,
+  bootLoading,
+  canvases,
   onCanvas,
+  onOpenCanvas,
+  onNewCanvas,
   onPropose,
-  onExitClassic,
+  onCreateProposal,
+  onRevisionSession,
   selectionController,
   debug,
 }: {
   canvas: CanvasSnapshot | undefined
   api: CanvasApi
+  bootLoading: boolean
+  canvases: CanvasListItem[]
   onCanvas: (canvas: CanvasSnapshot) => void
+  onOpenCanvas: (canvasId: string) => void
+  onNewCanvas: () => void
   onPropose: () => Promise<void>
-  onExitClassic: () => void
+  onCreateProposal: (requirement: Requirement) => Promise<void>
+  onRevisionSession: (text: string) => void
   selectionController: SelectionController
   debug: {
     upgradesByCase: Record<string, UpgradeProposal[]>
@@ -90,6 +114,40 @@ export function GraphWorkspace({
     { tab: InspectorTab; nonce: number } | undefined
   >(undefined)
   const [visualRequest, setVisualRequest] = useState<VisualRequest | undefined>(undefined)
+  const [treeBusy, setTreeBusy] = useState(false)
+  const [revisionText, setRevisionText] = useState('')
+  const [requirement, setRequirement] = useState<Requirement>(DEFAULT_REQUIREMENT)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent): void => {
+      const target = event.target as HTMLElement | null
+      const typing =
+        target !== null &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      if ((event.key === 'k' || event.key === 'K') && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault()
+        setSearchOpen(true)
+        return
+      }
+      if (event.key === '/' && !typing) {
+        event.preventDefault()
+        setSearchOpen(true)
+        return
+      }
+      if (event.key === 'Escape') {
+        setSearchOpen(false)
+        setHistoryOpen(false)
+        setSelection(undefined)
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
 
   useEffect(() => {
     if (canvas === undefined) {
@@ -116,10 +174,41 @@ export function GraphWorkspace({
   }, [api, canvas?.id, canvas?.revision])
 
   useEffect(() => {
+    if (canvas === undefined) return
+    setRequirement(readRequirement(canvas.contract))
+  }, [canvas?.id, canvas?.revision])
+
+  useEffect(() => {
     setDrawingTasks([])
     setDrawingError(undefined)
     setPreview(undefined)
   }, [canvas?.id])
+
+  const messageOf = (failure: unknown): string =>
+    failure instanceof Error ? failure.message : String(failure)
+
+  /** Reload the authoritative snapshot when a CAS write loses a race. */
+  const handleConflict = async (failure: unknown): Promise<boolean> => {
+    const code =
+      failure !== null && typeof failure === 'object' && 'code' in failure
+        ? (failure as { code?: unknown }).code
+        : undefined
+    if (
+      code !== 'CANVAS_REVISION_CONFLICT' &&
+      !messageOf(failure).includes('CANVAS_REVISION_CONFLICT')
+    ) {
+      return false
+    }
+    if (canvas !== undefined) {
+      try {
+        onCanvas(await api.get(canvas.id))
+        setNote('画布已被其他会话更新，已重新加载；请确认后再执行该操作。')
+      } catch {
+        // Keep the original conflict visible if the reload also fails.
+      }
+    }
+    return true
+  }
 
   const filtered = useMemo(
     () => (projection === undefined ? undefined : filterWorkspace(projection, lens)),
@@ -177,7 +266,7 @@ export function GraphWorkspace({
           : `${stage} 门禁失败：${outcome.report.blockingReason ?? '存在阻断项。'}`,
       )
     } catch (failure) {
-      setDrawingError(failureMessage(failure))
+      if (!(await handleConflict(failure))) setDrawingError(failureMessage(failure))
     } finally {
       setGateStage(undefined)
     }
@@ -208,7 +297,7 @@ export function GraphWorkspace({
       onCanvas(next)
       setNote('决策已记录；契约与决策队列已刷新。')
     } catch (failure) {
-      setDrawingError(failureMessage(failure))
+      if (!(await handleConflict(failure))) setDrawingError(failureMessage(failure))
     } finally {
       setDecisionBusy(undefined)
     }
@@ -228,6 +317,64 @@ export function GraphWorkspace({
           },
         }
 
+  const applyContract = async (patch: Record<string, unknown>): Promise<void> => {
+    if (canvas === undefined) return
+    setDrawingError(undefined)
+    try {
+      const result = await api.revise(canvas.id, patch, canvas.revision)
+      onCanvas(result.snapshot)
+      setNote(
+        result.changes.length === 0
+          ? '契约无变化。'
+          : `契约已更新 ${result.changes.length} 个字段，画布回到 Draft。`,
+      )
+    } catch (failure) {
+      if (!(await handleConflict(failure))) setDrawingError(failureMessage(failure))
+    }
+  }
+
+  const treeAction = async (action: () => Promise<CanvasSnapshot>): Promise<void> => {
+    setTreeBusy(true)
+    setDrawingError(undefined)
+    try {
+      onCanvas(await action())
+    } catch (failure) {
+      if (!(await handleConflict(failure))) setDrawingError(failureMessage(failure))
+    } finally {
+      setTreeBusy(false)
+    }
+  }
+
+  const treeController: TreeController = {
+    busy: treeBusy,
+    onStatus: (cardId: string, status: DesignCardStatus) => {
+      if (canvas === undefined) return
+      void treeAction(() =>
+        api.setTreeCardStatus(canvas.id, cardId, status, canvas.revision),
+      )
+    },
+    onConnect: (input: {
+      from: string
+      to: string
+      kind: DesignEdgeKind
+      fromPort?: string
+    }) => {
+      if (canvas === undefined) return
+      void treeAction(() => api.connectTreeCards(canvas.id, input, canvas.revision))
+    },
+    onDisconnect: (edgeId: string) => {
+      if (canvas === undefined) return
+      void treeAction(() => api.disconnectTreeEdge(canvas.id, edgeId, canvas.revision))
+    },
+  }
+
+  const moveCard = (cardId: string, targetCardId: string): void => {
+    if (canvas === undefined || cardId === targetCardId) return
+    void treeAction(() =>
+      api.moveTreeCard(canvas.id, { cardId, parentId: targetCardId }, canvas.revision),
+    )
+  }
+
   const selectNode = (nodeId: string): void => {
     setSelection({ kind: 'node', id: nodeId })
     setNote(undefined)
@@ -235,6 +382,10 @@ export function GraphWorkspace({
   const selectEdge = (edgeId: string): void => {
     setSelection({ kind: 'edge', id: edgeId })
     setNote(undefined)
+  }
+  const selectSearchHit = (hit: WorkspaceSearchHit): void => {
+    if (hit.kind === 'edge') selectEdge(hit.id)
+    else selectNode(hit.id)
   }
   const toggleDomain = (nodeId: string): void => {
     setCollapsedDomains((previous) => {
@@ -296,7 +447,8 @@ export function GraphWorkspace({
       setNote(`${DRAWING_LABELS[artifact]}已生成：${outcome.path}`)
       return true
     } catch (failure) {
-      const message = failureMessage(failure)
+      const conflict = await handleConflict(failure)
+      const message = conflict ? '画布已被其他会话更新，请重试。' : failureMessage(failure)
       setDrawingError(message)
       upsertTask(artifact, 'failed', message)
       return false
@@ -319,7 +471,10 @@ export function GraphWorkspace({
         onCanvas(outcome.canvas)
         upsertTask(artifact, 'done')
       } catch (failure) {
-        const message = failureMessage(failure)
+        const conflict = await handleConflict(failure)
+        const message = conflict
+          ? '画布已被其他会话更新，请重试。'
+          : failureMessage(failure)
         setDrawingError(`生成${DRAWING_LABELS[artifact]}失败：${message}`)
         upsertTask(artifact, 'failed', message)
         setDrawingBusy(undefined)
@@ -364,7 +519,7 @@ export function GraphWorkspace({
           : `${stage} 门禁失败：${outcome.report.blockingReason ?? '存在阻断项。'}`,
       )
     } catch (failure) {
-      setDrawingError(failureMessage(failure))
+      if (!(await handleConflict(failure))) setDrawingError(failureMessage(failure))
     } finally {
       setDrawingBusy(undefined)
     }
@@ -397,7 +552,7 @@ export function GraphWorkspace({
     }
     if (command.type === 'review-bom') {
       selectNode('node:artifact:bom')
-      setNote('BOM 详情在 M16-C 迁入检查器；当前请在经典面板查看。')
+      setTabRequest({ tab: 'bom', nonce: Date.now() })
       return
     }
     if (command.type === 'answer-decision') {
@@ -413,7 +568,15 @@ export function GraphWorkspace({
       return
     }
     if (command.type === 'fill-contract' || command.type === 'run-gate') {
-      setNote('该动作将在后续步骤接入图内面板；当前请切换到经典面板处理。')
+      const product =
+        projection?.nodes.find((node) => node.kind === 'product') ??
+        projection?.nodes[0]
+      if (product !== undefined) {
+        selectNode(product.id)
+        setTabRequest({ tab: 'contract', nonce: Date.now() })
+      } else {
+        setNote('未找到产品节点；请刷新工程图。')
+      }
       return
     }
     setNote('该动作暂未接入。')
@@ -426,24 +589,50 @@ export function GraphWorkspace({
         lens={lens}
         onLens={setLens}
         loading={loading}
+        canvases={canvases}
+        canvasId={canvas?.id}
+        onOpenCanvas={onOpenCanvas}
+        onNewCanvas={onNewCanvas}
+        onSearch={() => setSearchOpen(true)}
+        onToggleHistory={() => setHistoryOpen((value) => !value)}
+        historyOpen={historyOpen}
         onRefresh={() => {
           if (canvas === undefined) return
           setLoading(true)
-          void api
-            .workspace(canvas.id)
-            .then((next) => {
+          void Promise.all([api.workspace(canvas.id), api.get(canvas.id)])
+            .then(([next, latest]) => {
               setProjection(next)
+              onCanvas(latest)
               setError(undefined)
             })
             .catch((failure: unknown) => setError(failureMessage(failure)))
             .finally(() => setLoading(false))
         }}
-        onExitClassic={onExitClassic}
       />
+      {historyOpen ? (
+        <HistoryPanel
+          history={canvas?.history ?? []}
+          onClose={() => setHistoryOpen(false)}
+        />
+      ) : null}
       {error === undefined ? null : <p className="hermod-banner">{error}</p>}
       {note === undefined ? null : <p className="hermod-note">{note}</p>}
       {canvas === undefined ? (
-        <p className="hermod-empty">尚未创建提案；请先在经典面板填写需求并生成工程建议树。</p>
+        <section className="hermod-workspace-empty">
+          <p className="hermod-empty">
+            {bootLoading ? '正在读取画布…' : '尚未创建提案；填写需求后生成工程建议树。'}
+          </p>
+          <RequirementForm
+            value={requirement}
+            onChange={setRequirement}
+            onSubmit={() => {
+              void onCreateProposal(requirement).catch((failure: unknown) =>
+                setError(failureMessage(failure)),
+              )
+            }}
+            submitLabel="生成提案与建议树"
+          />
+        </section>
       ) : layout === undefined ? (
         <p className="hermod-empty">{loading ? '正在构建工程图…' : '暂无工程图数据。'}</p>
       ) : (
@@ -466,6 +655,7 @@ export function GraphWorkspace({
               onSelectEdge={selectEdge}
               onNavigate={navigate}
               onToggleDomain={toggleDomain}
+              onDropCard={moveCard}
             />
             {visualRequest === undefined ? null : (
               <VisualDeck
@@ -483,6 +673,30 @@ export function GraphWorkspace({
               onRetry={(artifact) => void generateOne(artifact)}
               onSelect={(artifact) => selectNode(`node:artifact:${artifact}`)}
             />
+            <section className="hermod-revision-bar" aria-label="修改提案">
+              <input
+                value={revisionText}
+                placeholder="用自然语言修改提案，例如：把供电改成 5V 输入并增加反接保护"
+                onChange={(event) => setRevisionText(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && revisionText.trim() !== '') {
+                    onRevisionSession(revisionText.trim())
+                    setRevisionText('')
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="hermod-button"
+                disabled={revisionText.trim() === ''}
+                onClick={() => {
+                  onRevisionSession(revisionText.trim())
+                  setRevisionText('')
+                }}
+              >
+                交给 Agent 修订
+              </button>
+            </section>
           </section>
           <Inspector
             projection={projection}
@@ -490,7 +704,6 @@ export function GraphWorkspace({
             selectedEdgeId={selection?.kind === 'edge' ? selection.id : undefined}
             onSelect={selectNode}
             onAction={handleAction}
-            onExitClassic={onExitClassic}
             drawingBusy={drawingBusy}
             drawingPreview={preview}
             drawingPreviewBusy={previewBusy}
@@ -504,9 +717,38 @@ export function GraphWorkspace({
             evidence={evidenceController}
             decisions={decisions}
             tabRequest={tabRequest}
+            requirement={
+              canvas === undefined
+                ? undefined
+                : {
+                    contract: canvas.contract,
+                    busy: treeBusy,
+                    onSubmit: (patch) => void applyContract(patch),
+                  }
+            }
+            contract={
+              canvas === undefined
+                ? undefined
+                : {
+                    contract: canvas.contract,
+                    revision: canvas.revision,
+                    gateReports: canvas.gateReports ?? [],
+                    busyStage: gateStage,
+                    onApply: (patch) => void applyContract(patch),
+                    onRunGate: (stage) => void runGate(stage),
+                  }
+            }
+            tree={treeController}
           />
         </div>
       )}
+      {searchOpen ? (
+        <SearchPanel
+          projection={projection}
+          onSelect={selectSearchHit}
+          onClose={() => setSearchOpen(false)}
+        />
+      ) : null}
     </div>
   )
 }

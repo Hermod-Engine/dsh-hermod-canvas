@@ -473,6 +473,13 @@ export interface DebugUpgradeMutation {
   decisionNodes: DecisionNode[]
 }
 
+export interface CanvasHistoryEntry {
+  at: string
+  reason: string
+  from: CanvasLifecycle | null
+  to: CanvasLifecycle
+}
+
 export interface CanvasSnapshot {
   id: string
   stage: CanvasStage
@@ -487,12 +494,16 @@ export interface CanvasSnapshot {
   tree?: DesignTree
   /** Physical-world debug sessions. */
   debugCases?: DebugCase[]
+  /** Lifecycle timeline persisted by Heimdall. */
+  history?: CanvasHistoryEntry[]
   createdAt: string
   updatedAt: string
 }
 
 export interface CanvasListItem {
   id: string
+  /** Human-facing label from the requirement name or the root card. */
+  title: string
   stage: CanvasStage
   state: CanvasLifecycle
   revision: number

@@ -3,7 +3,9 @@ import type {
   BomAggregate,
   BomCompleteness,
   CanvasDrawingPreview,
+  CanvasStage,
   DrawingArtifact,
+  GateReport,
   WorkspaceAction,
   WorkspaceEdge,
   WorkspaceNode,
@@ -19,6 +21,14 @@ import {
   type DecisionsController,
 } from '../features/decisions/DecisionPanel.js'
 import type { DecisionNode } from '../api.js'
+import { RequirementForm } from '../features/proposal/RequirementForm.js'
+import {
+  readRequirement,
+  requirementPatch,
+  type Requirement,
+} from '../features/proposal/requirement.js'
+import { ContractPanel } from '../features/contract/ContractPanel.js'
+import { CardActions, type TreeController } from '../features/tree/CardActions.js'
 
 const STATUS_LABELS: Record<string, string> = {
   Proposed: '待确认',
@@ -67,6 +77,8 @@ function BadgeList({ node }: { node: WorkspaceNode }) {
 
 export type InspectorTab =
   | 'overview'
+  | 'requirement'
+  | 'contract'
   | 'drawing'
   | 'selection'
   | 'bom'
@@ -74,13 +86,37 @@ export type InspectorTab =
   | 'evidence'
   | 'decisions'
 
+function RequirementTab({
+  contract,
+  busy,
+  onSubmit,
+}: {
+  contract: Record<string, unknown>
+  busy: boolean
+  onSubmit: (patch: Record<string, unknown>) => void
+}) {
+  const [value, setValue] = useState<Requirement>(() => readRequirement(contract))
+  useEffect(() => {
+    setValue(readRequirement(contract))
+  }, [contract])
+  return (
+    <div className="hermod-inspector-section">
+      <RequirementForm
+        value={value}
+        onChange={setValue}
+        onSubmit={() => onSubmit(requirementPatch(value))}
+        submitLabel={busy ? '正在写回…' : '写回需求'}
+      />
+    </div>
+  )
+}
+
 export function Inspector({
   projection,
   selectedNodeId,
   selectedEdgeId,
   onSelect,
   onAction,
-  onExitClassic,
   drawingBusy,
   drawingPreview,
   drawingPreviewBusy,
@@ -94,13 +130,15 @@ export function Inspector({
   evidence,
   decisions,
   tabRequest,
+  requirement,
+  contract,
+  tree,
 }: {
   projection: WorkspaceProjection | undefined
   selectedNodeId: string | undefined
   selectedEdgeId: string | undefined
   onSelect: (nodeId: string) => void
   onAction: (action: WorkspaceAction) => void
-  onExitClassic: () => void
   drawingBusy: DrawingArtifact | 'all' | undefined
   drawingPreview: CanvasDrawingPreview | undefined
   drawingPreviewBusy: boolean
@@ -122,6 +160,24 @@ export function Inspector({
     | { nodes: DecisionNode[]; controller: DecisionsController }
     | undefined
   tabRequest: { tab: InspectorTab; nonce: number } | undefined
+  requirement:
+    | {
+        contract: Record<string, unknown>
+        busy: boolean
+        onSubmit: (patch: Record<string, unknown>) => void
+      }
+    | undefined
+  contract:
+    | {
+        contract: Record<string, unknown>
+        revision: number
+        gateReports: GateReport[]
+        busyStage: CanvasStage | undefined
+        onApply: (patch: Record<string, unknown>) => void
+        onRunGate: (stage: CanvasStage) => void
+      }
+    | undefined
+  tree: TreeController | undefined
 }) {
   const [tab, setTab] = useState<InspectorTab>('overview')
   useEffect(() => {
@@ -191,8 +247,16 @@ export function Inspector({
   const canEvidence =
     evidence !== undefined && (artifact !== undefined || node.refs.gateChecks.length > 0)
   const canDecisions = decisions !== undefined && node.refs.decisionIds.length > 0
+  const canRequirement = requirement !== undefined && node.kind === 'product'
+  const canContract = contract !== undefined && node.kind === 'product'
   const hasTabs =
-    artifact !== undefined || canSelect || canDebug || canEvidence || canDecisions
+    artifact !== undefined ||
+    canSelect ||
+    canDebug ||
+    canEvidence ||
+    canDecisions ||
+    canRequirement ||
+    canContract
   const contributors =
     artifact === undefined
       ? []
@@ -288,6 +352,28 @@ export function Inspector({
               决策 {node.refs.decisionIds.length}
             </button>
           ) : null}
+          {canRequirement ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'requirement'}
+              data-active={tab === 'requirement' || undefined}
+              onClick={() => setTab('requirement')}
+            >
+              需求
+            </button>
+          ) : null}
+          {canContract ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'contract'}
+              data-active={tab === 'contract' || undefined}
+              onClick={() => setTab('contract')}
+            >
+              契约
+            </button>
+          ) : null}
         </div>
       ) : null}
       {artifact !== undefined && tab === 'drawing' ? (
@@ -308,6 +394,21 @@ export function Inspector({
         <BomPanel load={bom.load} check={bom.check} onSelectCard={bom.onSelectCard} />
       ) : canDebug && tab === 'debug' && debug !== undefined ? (
         <DebugPanel controller={debug} />
+      ) : canRequirement && tab === 'requirement' && requirement !== undefined ? (
+        <RequirementTab
+          contract={requirement.contract}
+          busy={requirement.busy}
+          onSubmit={requirement.onSubmit}
+        />
+      ) : canContract && tab === 'contract' && contract !== undefined ? (
+        <ContractPanel
+          contract={contract.contract}
+          revision={contract.revision}
+          gateReports={contract.gateReports}
+          busyStage={contract.busyStage}
+          onApply={contract.onApply}
+          onRunGate={contract.onRunGate}
+        />
       ) : canDecisions && tab === 'decisions' && decisions !== undefined ? (
         <DecisionPanel
           nodes={decisions.nodes}
@@ -369,6 +470,9 @@ export function Inspector({
           </ul>
         </section>
       ) : null}
+      {tree === undefined || node.cardId === undefined ? null : (
+        <CardActions node={node} projection={projection} controller={tree} />
+      )}
       {actions.length === 0 ? null : (
         <section className="hermod-inspector-section">
           <strong>此节点的下一动作</strong>
@@ -384,13 +488,6 @@ export function Inspector({
           </ul>
         </section>
       )}
-      <div className="hermod-inspector-actions">
-        {node.cardId === undefined ? null : (
-          <button type="button" className="hermod-button" onClick={onExitClassic}>
-            在经典面板中编辑
-          </button>
-        )}
-      </div>
         </>
       )}
     </aside>

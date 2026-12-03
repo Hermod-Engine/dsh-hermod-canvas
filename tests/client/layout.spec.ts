@@ -118,6 +118,28 @@ describe('workspace layout', () => {
     ).toBe(false)
   })
 
+  it('keeps cards nested under other cards visible and indents them', () => {
+    const base = projection()
+    const mcu = base.nodes.find((node) => node.id === 'node:card:mcu')
+    if (mcu === undefined) throw new Error('missing mcu fixture')
+    base.nodes.push({
+      ...mcu,
+      id: 'node:card:sensor',
+      title: '传感器',
+      cardId: 'sensor',
+      parentId: 'node:card:mcu',
+      ports: [],
+    })
+    const nested = layoutWorkspace(base)
+    const mcuLayout = nested.nodes.find((node) => node.node.id === 'node:card:mcu')
+    const sensorLayout = nested.nodes.find((node) => node.node.id === 'node:card:sensor')
+    expect(sensorLayout).toBeDefined()
+    expect(sensorLayout!.x).toBeGreaterThan(mcuLayout!.x)
+
+    const collapsed = layoutWorkspace(base, new Set(['node:card:power']))
+    expect(collapsed.nodes.some((node) => node.node.id === 'node:card:sensor')).toBe(false)
+  })
+
   it('filters by stage while keeping product and domain paths', () => {
     const filtered = filterWorkspace(projection(), 'mechanical')
     expect(filtered.nodes.map((node) => node.id)).toEqual([

@@ -15,6 +15,7 @@ export interface GraphCanvasProps {
   onSelectEdge: (edgeId: string) => void
   onNavigate: (nodeId: string, key: string) => void
   onToggleDomain: (nodeId: string) => void
+  onDropCard?: (cardId: string, targetCardId: string) => void
 }
 
 export function GraphCanvas({
@@ -26,6 +27,7 @@ export function GraphCanvas({
   onSelectEdge,
   onNavigate,
   onToggleDomain,
+  onDropCard,
 }: GraphCanvasProps) {
   const [zoom, setZoom] = useState(0.9)
   const [pan, setPan] = useState({ x: 24, y: 16 })
@@ -132,6 +134,7 @@ export function GraphCanvas({
               onSelect={onSelectNode}
               onNavigate={onNavigate}
               onToggleDomain={onToggleDomain}
+              onDropCard={onDropCard}
             />
           ))}
           {collapsedDomains.size === 0 ? null : (
@@ -141,6 +144,32 @@ export function GraphCanvas({
           )}
         </div>
       </div>
+      <svg
+        className="hermod-graph-minimap"
+        viewBox={`0 0 ${Math.max(1, layout.bounds.width)} ${Math.max(1, layout.bounds.height)}`}
+        aria-label="缩略图"
+        onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect()
+          if (rect.width === 0 || rect.height === 0) return
+          const worldX = ((event.clientX - rect.left) / rect.width) * layout.bounds.width
+          const worldY = ((event.clientY - rect.top) / rect.height) * layout.bounds.height
+          const width = viewport.current?.clientWidth || 1000
+          const height = viewport.current?.clientHeight || 720
+          setPan({ x: width / 2 - worldX * zoom, y: height / 2 - worldY * zoom })
+        }}
+      >
+        {layout.nodes.map((entry) => (
+          <rect
+            key={entry.node.id}
+            x={entry.x}
+            y={entry.y}
+            width={entry.width}
+            height={entry.height}
+            data-kind={entry.node.kind}
+            data-selected={entry.node.id === selectedNodeId || undefined}
+          />
+        ))}
+      </svg>
     </div>
   )
 }

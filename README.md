@@ -2,13 +2,14 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（M16-B：工程图工作区与图纸生成）
+## 当前状态（M16-D：统一工程图工作区与驾驶舱交互）
 
 已实现：
 
 - 工程图工作区（M16-A）：顶部新增「工程图」视图，单一层级图把 `产品 → 域 → 功能卡 → 设计产物` 四列展开；阶段镜头只做客户端筛选/着色，不调用 `open`/`gate`。左栏是工程大纲与按稳定 ID 排序的「下一动作」，中栏是 SVG 边层 + HTML `<button>` 节点的可平移/缩放画布，右栏 Inspector 展示节点/连接、端口、就绪阻塞与证据引用。
-- 功能迁入工程图（M16-C，进行中）：Inspector 按节点类型提供「选型」「BOM 明细」「调试」「证据」「决策」标签——选型复用类型下拉/候选抽屉/主选型与替代料；BOM 展示汇总、缺选型与采购完整性检查；调试支持症状提交、候选卡跳转、逐项证据确认与升级提案；证据展示 Thor/Magni 检查并可一键运行门禁、定位原理图/几何；决策支持选项、Mimir 推荐、自由文本与 `fieldValue` 写回。图内新增「图纸视图」抽屉：原理图（内联 SVG、网络/违规定位）、3D 装配（真实 STEP 网格与干涉红框/DRC 红点）、PCB 顶视，证据定位直接打开对应抽屉并聚焦标注，不再切换视图；`SchematicView`/`GeometryView`/`PcbView` 与注记辅助函数已迁至 `src/client/features/visual/`。经典面板暂时保留，用于阶段契约编辑、模块拖拽与提案修订输入。真实 DSH 验证：BOM 1 行/缺选型 9、采购检查未通过；electrical 门禁运行 ERC（失败，2 错误/5 违规）与 DRC（通过），点击「定位原理图」在抽屉内加载 5.9 KB SVG；mechanical 门禁返回 `OUT_OF_ENCLOSURE`，点击「定位几何」加载 631×171 的 STEP 网格并显示「标注来源：mechanical / magni.geometry」，无画布控制台错误。
 - 图纸生成工作流（M16-B）：产物 Inspector 新增「图纸生成」标签，展示源字段与路径（`schematicPath` / `boardPath` / `stepPath|parts`）、最近生成记录、生成/重新生成、预览与检查按钮，并列出贡献卡片；底部 Dock 提供「图纸任务」队列，按 `原理图 → PCB → BOM → STEP → 机械图纸` 串行生成整套图纸，失败即停止并支持重试。预览只读（不写 revision），生成成功才把 `contract.drawings[artifact]` 写回并打回 `Draft`；机械图纸以隐藏线 SVG 内联渲染。
+- 统一工程图工作区（M16-C，已完成）：画布只剩工程图一个视图，顶部「流程视图 / 设计树」切换与经典面板已删除；`HermodCanvas.tsx` 收敛为加载器 + `GraphWorkspace`，需求、契约、修订输入全部迁入图内。Inspector 按节点类型提供「需求」「契约」「选型」「BOM 明细」「调试」「证据」「决策」「图纸生成」标签——选型复用类型下拉/候选抽屉/主选型与替代料；BOM 展示汇总、缺选型与采购完整性检查；调试支持症状提交、候选卡跳转、逐项证据确认与升级提案；证据展示 Thor/Magni 检查并可一键运行门禁、定位原理图/几何；决策支持选项、Mimir 推荐、自由文本与 `fieldValue` 写回。图内新增「图纸视图」抽屉：原理图（内联 SVG、网络/违规定位）、3D 装配（真实 STEP 网格与干涉红框/DRC 红点）、PCB 顶视，证据定位直接打开对应抽屉并聚焦标注，不再切换视图；`SchematicView`/`GeometryView`/`PcbView` 与注记辅助函数已迁至 `src/client/features/visual/`。图内卡片可直接拖拽改父级，输出端口可在 Inspector 选择目标卡片建立类型化连接并断开，卡片支持接受/拒绝/撤回；修订输入预填到 Agent 会话。真实 DSH 验证：产品节点「需求」「契约」标签写回契约并运行机械门禁（revision 24→26，`OUT_OF_ENCLOSURE` 阻断）；接受主控单元建议（Accepted）；拖拽主控单元到电源输入下（revision 27→28，`parentId` 更新）；`电源分配` 的 `5v-out` 连接 `电源输入`（revision 28→29，新增 `provides` 边）；全程无画布控制台错误。
+- 驾驶舱交互（M16-D，已完成）：顶部工作区栏提供画布切换（`canvas.list` 的确定性 `title`）、新建空白画布、搜索（`⌘K` / `Ctrl+K` / `/`）与历史抽屉。搜索按节点标题、选型 MPN、阶段/端口/门禁检查、连接与下一动作匹配并稳定排序，↑↓ 选择、Enter 打开；方向键在节点间移动，Esc 清除选择。图右下角新增缩略图，点击可平移视图；窄屏（≤980px）收起左栏，Inspector 变为顶部描边的底部面板。写操作遇到 `CANVAS_REVISION_CONFLICT` 时自动重新读取权威快照并提示重试；布局支持卡片嵌套卡片（按深度缩进），修复了拖拽改父级后子卡从图上消失的问题。真实 DSH 验证：桌面 22 节点/22 缩略块；搜索「主控单元」命中节点、域与连接，Enter 选中并与 Inspector 同步，Esc 清除；历史抽屉显示 30 条记录；新建画布后下拉出现新 ID，切回原画布恢复 22 节点；820px 宽度下左栏隐藏、Inspector 变为底部面板；无控制台错误。
 
 - `main` 主面板 `hermod-canvas` 与 `sidebar.panellist` 侧栏入口；
 - 六阶段轨道（提案 / 选型 / 电子设计 / 机械设计 / 跨域校验 / 调试回流）；
@@ -51,7 +52,9 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 |---|---|---|
 | Host | `src/index.ts` | 仅承载插件身份；画布服务在 Heimdall 侧 |
 | Client | `src/client/index.tsx` | 注册 `main` 与 `sidebar.panellist` 槽位 |
-| UI | `src/client/HermodCanvas.tsx` | 画布组件与本地交互状态 |
+| UI | `src/client/HermodCanvas.tsx` | 画布加载器与共享 mutation 处理器 |
+| 工作区 | `src/client/workspace/*` | `GraphWorkspace`、Header、Navigator、Inspector、Dock、图纸任务 |
+| 工程图 | `src/client/graph/*` | 纯函数分层布局、SVG 边层 + HTML `<button>` 节点、pan/zoom/fit、拖拽改父级 |
 | 样式 | `src/client/styles.css` | 构建时内联进客户端模块，加载时注入 `<style data-hermod-canvas>` |
 | 协议 | `src/client/api.ts` | JSON-RPC 端点类型、设计树类型与 `createCanvasApi` |
 | 构建 | `scripts/build.mjs` | tsc 产出 Node 面；esbuild 产出 DSH 客户端制品 |
@@ -69,7 +72,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言画布渲染、决策问答、阶段切换与原理图网络高亮。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
+`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM、选型绑定、图纸生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
 
 ## 本地挂载
 
@@ -95,6 +98,7 @@ npx @deepseek-ai/dsh@0.2.2-rc.5 --patch /tmp/hermod-canvas.cordis.yml --profile 
 
 ## 后续
 
-1. 设计树编辑：拖拽重排/改父级、端口连线、就绪度与证据失效传播。
-2. 选型矩阵与 BOM 聚合：卡片级候选锁定、硬约束过滤与采购完整性门禁。
-3. 调试会话：症状 → 树内候选卡片 → 卡片级调试建议 → 静默回流。
+1. 选型矩阵与 BOM 聚合增强：卡片级候选锁定、硬约束过滤与采购完整性门禁。
+2. 实时立创 API 同步与手工候选导入（需官方凭证）。
+3. 调试升级决策 `apply` 后真正改写选型/契约。
+4. 固件产物与固件构建门禁接入工程图。

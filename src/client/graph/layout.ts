@@ -89,30 +89,76 @@ export function layoutWorkspace(
     return layout
   }
 
+  const byId = new Map(projection.nodes.map((node) => [node.id, node]))
+  const childrenOf = new Map<string, WorkspaceNode[]>()
+  for (const card of cards) {
+    if (card.parentId === undefined) continue
+    const list = childrenOf.get(card.parentId) ?? []
+    list.push(card)
+    childrenOf.set(card.parentId, list)
+  }
+  const collectCardIds = (rootId: string): Set<string> => {
+    const ids = new Set<string>()
+    const seen = new Set<string>()
+    const stack = [...(childrenOf.get(rootId) ?? [])]
+    while (stack.length > 0) {
+      const node = stack.shift()!
+      if (seen.has(node.id)) continue
+      seen.add(node.id)
+      if (node.kind === 'card') ids.add(node.id)
+      stack.push(...(childrenOf.get(node.id) ?? []))
+    }
+    return ids
+  }
+  const depthOf = (card: WorkspaceNode): number => {
+    let depth = 0
+    let parentId = card.parentId
+    while (parentId !== undefined) {
+      const parent = byId.get(parentId)
+      if (parent === undefined || parent.kind !== 'card') break
+      depth += 1
+      parentId = parent.parentId
+    }
+    return depth
+  }
+
+  const groups: { domain?: WorkspaceNode; cards: WorkspaceNode[] }[] = []
+  const claimed = new Set<string>()
+  for (const domain of domains) {
+    const ids = collectCardIds(domain.id)
+    for (const id of ids) claimed.add(id)
+    groups.push({ domain, cards: cards.filter((card) => ids.has(card.id)) })
+  }
+  const leftover = cards.filter((card) => !claimed.has(card.id))
+  if (leftover.length > 0) groups.push({ cards: leftover })
+
   let cursor = TOP
   const domainBottoms: number[] = []
 
-  for (const domain of domains) {
-    const children = cards.filter((card) => card.parentId === domain.id)
-    const collapsed = collapsedDomains.has(domain.id)
-    const shown = collapsed ? [] : children
+  for (const group of groups) {
+    const collapsed =
+      group.domain !== undefined && collapsedDomains.has(group.domain.id)
+    const shown = collapsed ? [] : group.cards
     const blockHeight =
       Math.max(1, shown.length) * NODE_SIZES[2].height +
       Math.max(0, shown.length - 1) * ROW_GAP
-    const domainLayout = place(
-      domain,
-      COLUMN_X[1],
-      cursor + Math.max(0, (blockHeight - NODE_SIZES[1].height) / 2),
-    )
+    if (group.domain !== undefined) {
+      const domainLayout = place(
+        group.domain,
+        COLUMN_X[1],
+        cursor + Math.max(0, (blockHeight - NODE_SIZES[1].height) / 2),
+      )
+      domainBottoms.push(domainLayout.y + domainLayout.height)
+    }
     if (!collapsed) {
       let cardY = cursor
       for (const card of shown) {
-        place(card, COLUMN_X[2], cardY)
+        const indent = Math.min(depthOf(card), 2) * 12
+        place(card, COLUMN_X[2] + indent, cardY)
         cardY += NODE_SIZES[2].height + ROW_GAP
       }
     }
     cursor += blockHeight + DOMAIN_GAP
-    domainBottoms.push(domainLayout.y + domainLayout.height)
   }
 
   const contentBottom = Math.max(cursor, TOP + NODE_SIZES[0].height)
