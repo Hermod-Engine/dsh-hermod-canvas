@@ -1,10 +1,26 @@
 import { useState } from 'react'
-import type { DecisionNode, ImpactLevel } from '../../api.js'
+import type { DecisionNode, ImpactLevel, UpgradeKind } from '../../api.js'
 
 const IMPACT_LABELS: Record<ImpactLevel, string> = {
   low: '低',
   medium: '中',
   high: '高',
+}
+
+const UPGRADE_LABELS: Record<UpgradeKind, string> = {
+  'power-margin': '供电余量',
+  'sensing-precision': '采样精度',
+  'interface-protection': '接口保护',
+  'mechanical-clearance': '装配间隙',
+  'self-test': '自检与日志',
+  acceptance: '验收项',
+}
+
+function upgradeOutcome(node: DecisionNode): string | undefined {
+  if (node.upgrade === undefined) return undefined
+  if (node.resolution?.optionId === 'apply') return '已纳入本轮升级（写入卡片契约）'
+  if (node.resolution?.optionId === 'defer') return '已暂缓（记录 Warning 热点）'
+  return undefined
 }
 
 function formatChecks(checks: { executor: string; check: string }[]): string {
@@ -57,16 +73,25 @@ function DecisionItem({
   }
 
   if (node.resolution !== undefined) {
+    const outcome = upgradeOutcome(node)
     return (
-      <li className="hermod-decision-resolved">
+      <li
+        className="hermod-decision-resolved"
+        data-upgrade={node.upgrade === undefined ? undefined : node.resolution.optionId}
+      >
         <header>
           <strong>{node.title}</strong>
           <em>
-            已解决
+            {outcome ?? '已解决'}
             {node.resolution.optionId === undefined ? '' : ` · ${node.resolution.optionId}`}
             {node.resolution.freeText === undefined ? '' : ` · ${node.resolution.freeText}`}
           </em>
         </header>
+        {node.upgrade === undefined ? null : (
+          <small>
+            升级类型：{UPGRADE_LABELS[node.upgrade.kind]} · 卡片 {node.upgrade.cardId}
+          </small>
+        )}
       </li>
     )
   }
@@ -76,7 +101,13 @@ function DecisionItem({
       <section className="hermod-decision">
         <header>
           <h3>{node.title}</h3>
-          <span className="hermod-pill hermod-pill--warning">待决策</span>
+          {node.upgrade === undefined ? (
+            <span className="hermod-pill hermod-pill--warning">待决策</span>
+          ) : (
+            <span className="hermod-pill hermod-pill--warning">
+              升级 · {UPGRADE_LABELS[node.upgrade.kind]}
+            </span>
+          )}
         </header>
         <p className="hermod-evidence">{node.evidence}</p>
         <ul>

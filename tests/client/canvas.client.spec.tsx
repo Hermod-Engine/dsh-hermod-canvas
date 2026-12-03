@@ -489,7 +489,7 @@ interface FakeRpc {
   calls: { endpoint: string; payload: unknown }[]
 }
 
-function makeRpc(canvas: CanvasSnapshot): FakeRpc {
+function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE): FakeRpc {
   const calls: { endpoint: string; payload: unknown }[] = []
   const generatedDrawings: Record<string, Record<string, unknown>> = {}
   const rpc: ClientConnectionRpc = {
@@ -518,9 +518,9 @@ function makeRpc(canvas: CanvasSnapshot): FakeRpc {
           return {
             ok: true,
             value: {
-              ...WORKSPACE,
+              ...workspace,
               revision: canvas.revision,
-              nodes: WORKSPACE.nodes.map((node) => {
+              nodes: workspace.nodes.map((node) => {
                 const kind = (node as { artifactKind?: string }).artifactKind
                 const record = kind === undefined ? undefined : generatedDrawings[kind]
                 if (record === undefined) return node
@@ -854,8 +854,9 @@ describe('Hermod canvas panel', () => {
 
   async function mountPanel(
     canvas: CanvasSnapshot,
+    workspace: typeof WORKSPACE = WORKSPACE,
   ): Promise<{ view: SlotView<'main'>; fake: FakeRpc }> {
-    const fake = makeRpc(canvas)
+    const fake = makeRpc(canvas, workspace)
     const bench = await SlotTestRuntime.create()
     runtime = bench
     bench.ctx.provide('connection', { rpc: fake.rpc })
@@ -1058,6 +1059,86 @@ describe('Hermod canvas panel', () => {
         nodeId: 'dn_1',
         resolution: { freeText: '改用 3.3V 直供', fieldValue: 3.3 },
       })
+    })
+  })
+
+  it('shows upgrade metadata and applies an upgrade decision', async () => {
+    const upgradeNode = {
+      id: 'dn_up',
+      field: 'upgrade.dc_power',
+      title: '升级提案：提升「供电与能源」供电余量',
+      evidence: '症状「USB 供电不稳」已排除。',
+      options: [
+        {
+          id: 'apply',
+          label: '纳入本轮升级',
+          description: '按实测压降提高余量。',
+          cost: 'medium' as const,
+          risk: 'low' as const,
+          downstream: [],
+        },
+        {
+          id: 'defer',
+          label: '暂缓',
+          description: '记录为后续候选。',
+          cost: 'low' as const,
+          risk: 'medium' as const,
+          downstream: [],
+        },
+      ],
+      allowFreeText: true,
+      upgrade: {
+        proposalId: 'up_1_dc_power',
+        caseId: 'dbg_1',
+        cardId: 'dc_power',
+        kind: 'power-margin' as const,
+      },
+      createdAt: NOW,
+    }
+    const workspace = {
+      ...WORKSPACE,
+      nodes: WORKSPACE.nodes.map((node) =>
+        node.id === 'node:card:dc_power'
+          ? {
+              ...node,
+              badges: { ...node.badges, decisions: 1, upgrades: 1 },
+              refs: { ...node.refs, decisionIds: ['dn_up'] },
+            }
+          : node,
+      ),
+    }
+    const { view, fake } = await mountPanel(
+      snapshot({ decisionNodes: [upgradeNode] }),
+      workspace,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+    fireEvent.click(
+      view.container.querySelector('.hermod-graph-node[data-node-id="node:card:dc_power"]')!,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')?.textContent).toContain(
+        '决策 1',
+      )
+    })
+    const decisionsTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent?.startsWith('决策'),
+    )
+    fireEvent.click(decisionsTab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-decision-panel')?.textContent).toContain(
+        '升级 · 供电余量',
+      )
+    })
+    fireEvent.click(view.view.getByText('纳入本轮升级'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.answer')
+    })
+    expect(fake.calls.find((call) => call.endpoint === 'canvas.answer')?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      nodeId: 'dn_up',
+      resolution: { optionId: 'apply' },
     })
   })
 

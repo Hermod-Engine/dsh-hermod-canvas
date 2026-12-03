@@ -74,6 +74,22 @@ export interface ModuleImpactPreview {
   previews: { executor: string; check: string }[]
 }
 
+export type UpgradeKind =
+  | 'power-margin'
+  | 'sensing-precision'
+  | 'interface-protection'
+  | 'mechanical-clearance'
+  | 'self-test'
+  | 'acceptance'
+
+/** Structured payload on `upgrade.<cardId>` decision nodes. */
+export interface UpgradeDecisionRef {
+  proposalId: string
+  caseId: string
+  cardId: string
+  kind: UpgradeKind
+}
+
 export interface DecisionNode {
   id: string
   field: string
@@ -85,6 +101,7 @@ export interface DecisionNode {
   recommendationBasis?: string[]
   recommendationTier?: 'S' | 'A'
   recommendation?: DecisionRecommendation
+  upgrade?: UpgradeDecisionRef
   resolution?: { optionId?: string; freeText?: string; resolvedAt: string }
   createdAt: string
 }
