@@ -1,0 +1,273 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest'
+import { fireEvent, waitFor } from '@testing-library/react'
+import type { Plugin } from '@deepseek-ai/cordis'
+import type {
+  ClientConnectionRpc,
+  ConnectionRpcResult,
+} from '@deepseek-ai/dsh-client-connection/client'
+import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import type { SlotView } from '@deepseek-ai/dsh-client-test-runtime'
+import { apply } from '../../src/client/index.js'
+import type { CanvasSnapshot } from '../../src/client/api.js'
+
+const NOW = '2026-12-03T00:00:00.000Z'
+
+function snapshot(overrides: Partial<CanvasSnapshot> = {}): CanvasSnapshot {
+  return {
+    id: 'cv_1',
+    stage: 'sourcing',
+    state: 'Draft',
+    revision: 3,
+    contract: { powerBudget: '', components: [] },
+    graph: {
+      slots: [{ id: 'mcu', label: '主控', accepts: 'mcu' }],
+      modules: [],
+    },
+    decisionNodes: [
+      {
+        id: 'dn_1',
+        field: 'powerBudget',
+        title: '补充选型阶段字段：powerBudget',
+        evidence: '字段 powerBudget 缺失或为空。',
+        options: [
+          {
+            id: 'manual_supply',
+            label: '手工补充',
+            description: '由工程师填写供电预算。',
+            cost: 'low',
+            risk: 'low',
+            downstream: [{ executor: 'thor', check: 'erc' }],
+          },
+          {
+            id: 'defer_with_risk',
+            label: '标记风险后延期',
+            description: '先推进，留下 Critical 热点。',
+            cost: 'medium',
+            risk: 'high',
+            downstream: [{ executor: 'thor', check: 'drc' }],
+          },
+        ],
+        allowFreeText: true,
+        recommendation: {
+          optionId: 'manual_supply',
+          tier: 'A',
+          confidence: 'high',
+          basis: ['历史 3 次同日批准'],
+          downstream: [{ executor: 'thor', check: 'erc' }],
+        },
+        createdAt: NOW,
+      },
+    ],
+    riskHotspots: [
+      {
+        id: 'rh_1',
+        level: 'Critical',
+        reason: 'USB 供电余量不足。',
+        target: { kind: 'contract-field', path: 'powerBudget' },
+        createdAt: NOW,
+      },
+    ],
+    gateReports: [],
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides,
+  }
+}
+
+interface FakeRpc {
+  rpc: ClientConnectionRpc
+  calls: { endpoint: string; payload: unknown }[]
+}
+
+function makeRpc(canvas: CanvasSnapshot): FakeRpc {
+  const calls: { endpoint: string; payload: unknown }[] = []
+  const rpc: ClientConnectionRpc = {
+    call: async (
+      _channel: string,
+      endpoint: string,
+      payload: unknown,
+    ): Promise<ConnectionRpcResult<unknown>> => {
+      calls.push({ endpoint, payload })
+      switch (endpoint) {
+        case 'canvas.list':
+          return {
+            ok: true,
+            value: [
+              {
+                id: canvas.id,
+                stage: canvas.stage,
+                state: canvas.state,
+                revision: canvas.revision,
+                updatedAt: canvas.updatedAt,
+              },
+            ],
+          }
+        case 'canvas.get':
+        case 'canvas.answer':
+        case 'canvas.assign':
+        case 'canvas.revise':
+        case 'canvas.hotspot':
+          return { ok: true, value: canvas }
+        case 'canvas.schematic':
+          return {
+            ok: true,
+            value: {
+              schematicPath: '/boards/board.kicad_sch',
+              svgPath: '/tmp/hermod-schematic/board.svg',
+              svg: [
+                '<svg xmlns="http://www.w3.org/2000/svg">',
+                '<g class="stroked-text"><desc>R1</desc><path d="M0 0L4 4"/></g>',
+                '<g class="stroked-text"><desc>10k</desc><path d="M1 1L2 2"/></g>',
+                '</svg>',
+              ].join(''),
+              svgBytes: 200,
+              libraryVersion: 'hermod-thor-export-schematic@0.1.0',
+              componentCount: 1,
+              netCount: 1,
+              truncated: false,
+              components: [{ ref: 'R1', value: '10k', footprint: 'R_0603' }],
+              nets: [
+                {
+                  code: '1',
+                  name: 'GND',
+                  class: 'Default',
+                  nodes: [{ ref: 'R1', pin: '2', pintype: 'passive' }],
+                },
+              ],
+            },
+          }
+        case 'canvas.impact':
+          return {
+            ok: true,
+            value: {
+              kind: 'mcu',
+              known: true,
+              previews: [{ executor: 'thor', check: 'erc' }],
+            },
+          }
+        default:
+          return {
+            ok: false,
+            error: {
+              code: 'UNEXPECTED_ENDPOINT',
+              message: `Unexpected canvas endpoint: ${endpoint}.`,
+              details: {},
+            },
+          }
+      }
+    },
+  }
+  return { rpc, calls }
+}
+
+describe('Hermod canvas panel', () => {
+  let runtime: SlotTestRuntime | undefined
+
+  afterEach(async () => {
+    await runtime?.dispose()
+    runtime = undefined
+  })
+
+  async function mountPanel(
+    canvas: CanvasSnapshot,
+  ): Promise<{ view: SlotView<'main'>; fake: FakeRpc }> {
+    const fake = makeRpc(canvas)
+    const bench = await SlotTestRuntime.create()
+    runtime = bench
+    bench.ctx.provide('connection', { rpc: fake.rpc })
+    bench.ctx.provide('uiWorkspace', { startSession: () => undefined })
+    await bench.declare({ main: { kind: 'keyed', scope: 'root' } })
+    const plugin: Plugin = {
+      name: 'hermod-canvas-test',
+      inject: ['slots', 'connection', 'uiWorkspace'],
+      apply,
+    }
+    await bench.mount(plugin)
+    const view = bench.renderSlot('main', {}, { entryKey: 'hermod-canvas' })
+    return { view, fake }
+  }
+
+  it('renders the live canvas, Mimir recommendation and risk hotspots', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    expect(view.view.getByText(/Mimir 推荐 · A 级/)).toBeTruthy()
+    expect(view.view.getByText(/USB 供电余量不足/)).toBeTruthy()
+    expect(view.view.getByText('Critical')).toBeTruthy()
+    expect(fake.calls.map((call) => call.endpoint)).toEqual(
+      expect.arrayContaining(['canvas.list', 'canvas.get']),
+    )
+  })
+
+  it('answers a decision through the panel API', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText(/Mimir 推荐 · A 级/)).toBeTruthy()
+    })
+
+    fireEvent.click(view.view.getByText('手工补充'))
+
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.answer')
+    })
+    const answer = fake.calls.find((call) => call.endpoint === 'canvas.answer')
+    expect(answer?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      nodeId: 'dn_1',
+      resolution: { optionId: 'manual_supply' },
+      expectedRevision: 3,
+    })
+  })
+
+  it('loads the schematic and highlights a net in the SVG', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+
+    fireEvent.click(view.view.getByText('电子设计').closest('button')!)
+    await waitFor(() => {
+      expect(view.view.getByText('加载原理图')).toBeTruthy()
+    })
+
+    fireEvent.click(view.view.getByText('加载原理图'))
+    await waitFor(() => {
+      expect(view.view.getByText('网络（1）')).toBeTruthy()
+    })
+    expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.schematic')
+
+    fireEvent.click(view.view.getByText('GND'))
+    await waitFor(() => {
+      const hit = view.container.querySelector('.hermod-svg-hit')
+      expect(hit?.querySelector('desc')?.textContent).toBe('R1')
+    })
+
+    fireEvent.click(view.view.getByText('R1 · 10k'))
+    await waitFor(() => {
+      const active = view.container.querySelector(
+        '.hermod-schematic-components button[data-active]',
+      )
+      expect(active?.textContent).toContain('R1')
+    })
+  })
+
+  it('switches from sourcing to the mechanical stage editor', async () => {
+    const { view } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+
+    const mechanical = view.view.getByText('机械设计').closest('button')
+    expect(mechanical).not.toBeNull()
+    fireEvent.click(mechanical!)
+
+    await waitFor(() => {
+      expect(view.view.getByText('运行门禁')).toBeTruthy()
+    })
+    expect(view.view.getByText('画布契约（JSON）')).toBeTruthy()
+    expect(view.view.getByText('加载 STEP 几何')).toBeTruthy()
+  })
+})

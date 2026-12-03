@@ -422,6 +422,177 @@
   height: 100%;
 }
 
+.hermod-schematic {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, Canvas 92%, CanvasText 8%);
+}
+
+.hermod-schematic > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hermod-schematic > header h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hermod-schematic > header > button {
+  margin-left: auto;
+}
+
+.hermod-schematic > header > .hermod-schematic-zoom + button {
+  margin-left: 0;
+}
+
+.hermod-schematic-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .hermod-schematic-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hermod-schematic-svg {
+  min-height: 200px;
+  max-height: 420px;
+  overflow: auto;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.hermod-schematic-svg svg {
+  display: block;
+  width: calc(var(--hermod-schematic-zoom, 1) * 100%);
+  height: auto;
+}
+
+.hermod-schematic-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 10.5px;
+}
+
+.hermod-schematic-zoom button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, CanvasText 4%, transparent);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hermod-schematic-zoom button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.hermod-schematic-svg .hermod-svg-hit path,
+.hermod-schematic-svg .hermod-svg-hit text {
+  stroke: #ff9f00 !important;
+}
+
+.hermod-schematic-svg .hermod-svg-hit {
+  filter: drop-shadow(0 0 1.2px #ff9f00);
+}
+
+.hermod-schematic-nets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hermod-schematic-nets > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.hermod-schematic-nets > header > strong {
+  font-weight: 600;
+}
+
+.hermod-schematic-nets > header button {
+  margin-left: auto;
+}
+
+.hermod-schematic-nets ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hermod-schematic-nets li button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, CanvasText 3%, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hermod-schematic-nets li button small {
+  font-size: 10px;
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}
+
+.hermod-schematic-nets li button[data-related],
+.hermod-schematic-nets li button[data-active] {
+  border-color: color-mix(in srgb, #ff9f00 60%, transparent);
+  background: color-mix(in srgb, #ff9f00 12%, transparent);
+}
+
+.hermod-schematic-components {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.hermod-schematic-components button {
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, CanvasText 3%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.hermod-schematic-components button[data-active] {
+  border-color: color-mix(in srgb, #ff9f00 60%, transparent);
+  background: color-mix(in srgb, #ff9f00 14%, transparent);
+}
+
 .hermod-geometry-stats {
   display: flex;
   flex-wrap: wrap;

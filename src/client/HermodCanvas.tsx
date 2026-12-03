@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import {
   AmbientLight,
@@ -26,6 +26,7 @@ import type { CanvasPanelInjected } from './api.js'
 import type {
   CanvasGateOutcome,
   CanvasMeshOutcome,
+  CanvasSchematicOutcome,
   CanvasModule,
   CanvasSnapshot,
   CanvasStage,
@@ -279,6 +280,9 @@ export function HermodCanvas(
   const [meshOutcome, setMeshOutcome] = useState<CanvasMeshOutcome | undefined>(undefined)
   const [meshBusy, setMeshBusy] = useState(false)
   const [meshError, setMeshError] = useState<string | undefined>(undefined)
+  const [schematic, setSchematic] = useState<CanvasSchematicOutcome | undefined>(undefined)
+  const [schematicBusy, setSchematicBusy] = useState(false)
+  const [schematicError, setSchematicError] = useState<string | undefined>(undefined)
   const [geometryFocus, setGeometryFocus] = useState<GeometryFocus>(undefined)
   const [cardFocus, setCardFocus] = useState<{ executor: string; check: string } | undefined>(
     undefined,
@@ -287,6 +291,8 @@ export function HermodCanvas(
   useEffect(() => {
     setMeshOutcome(undefined)
     setMeshError(undefined)
+    setSchematic(undefined)
+    setSchematicError(undefined)
     setGeometryFocus(undefined)
     setCardFocus(undefined)
   }, [canvas?.id, canvas?.revision])
@@ -458,6 +464,19 @@ export function HermodCanvas(
       setMeshError(failure instanceof Error ? failure.message : String(failure))
     } finally {
       setMeshBusy(false)
+    }
+  }
+
+  const loadSchematic = async (): Promise<void> => {
+    if (canvas === undefined || schematicBusy) return
+    setSchematicBusy(true)
+    setSchematicError(undefined)
+    try {
+      setSchematic(await api.schematic(canvas.id))
+    } catch (failure: unknown) {
+      setSchematicError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setSchematicBusy(false)
     }
   }
 
@@ -650,6 +669,10 @@ export function HermodCanvas(
               meshBusy={meshBusy}
               meshError={meshError}
               onLoadMesh={() => void loadMesh()}
+              schematic={schematic}
+              schematicBusy={schematicBusy}
+              schematicError={schematicError}
+              onLoadSchematic={() => void loadSchematic()}
               onFocus={(check) => void focusEvidence(check)}
               onShowSourcing={() => setStage('sourcing')}
               onRun={(contract) => void runGate(current.id, contract)}
@@ -904,6 +927,10 @@ function ExecutorBoard({
   meshBusy,
   meshError,
   onLoadMesh,
+  schematic,
+  schematicBusy,
+  schematicError,
+  onLoadSchematic,
   onFocus,
   onShowSourcing,
   onRun,
@@ -929,6 +956,10 @@ function ExecutorBoard({
   meshBusy: boolean
   meshError: string | undefined
   onLoadMesh: () => void
+  schematic: CanvasSchematicOutcome | undefined
+  schematicBusy: boolean
+  schematicError: string | undefined
+  onLoadSchematic: () => void
   onFocus: (check: GateCheck) => void
   onShowSourcing: () => void
   onRun: (contract: Record<string, unknown>) => void
@@ -972,6 +1003,14 @@ function ExecutorBoard({
         </ul>
       ) : null}
       <ModuleMap canvas={canvas} highlightKinds={highlightKinds} />
+      {stage.id === 'electrical' ? (
+        <SchematicView
+          schematic={schematic}
+          busy={schematicBusy}
+          error={schematicError}
+          onLoad={onLoadSchematic}
+        />
+      ) : null}
       {stage.id === 'mechanical' ? (
         <GeometryView
           mesh={mesh}
@@ -1389,6 +1428,223 @@ function renderFallbackMesh(
     canvasElement.removeEventListener('wheel', onWheel)
     canvasElement.remove()
   }
+}
+
+
+/** Strip active content from a KiCad SVG before inlining it in the panel. */
+export function sanitizeSchematicSvg(svg: string): string {
+  const document = new DOMParser().parseFromString(svg, 'image/svg+xml')
+  const root = document.documentElement
+  if (root === null || root.nodeName.toLowerCase() !== 'svg') return ''
+  for (const element of root.querySelectorAll('script, foreignObject, iframe')) {
+    element.remove()
+  }
+  for (const element of root.querySelectorAll('*')) {
+    for (const attribute of [...element.attributes]) {
+      const name = attribute.name.toLowerCase()
+      if (name.startsWith('on')) {
+        element.removeAttribute(attribute.name)
+        continue
+      }
+      if (
+        (name === 'href' || name === 'xlink:href') &&
+        attribute.value.trim().toLowerCase().startsWith('javascript:')
+      ) {
+        element.removeAttribute(attribute.name)
+      }
+    }
+  }
+  return new XMLSerializer().serializeToString(root)
+}
+
+function SchematicView({
+  schematic,
+  busy,
+  error,
+  onLoad,
+}: {
+  schematic: CanvasSchematicOutcome | undefined
+  busy: boolean
+  error: string | undefined
+  onLoad: () => void
+}) {
+  const hostRef = useRef<HTMLDivElement | null>(null)
+  const [activeNet, setActiveNet] = useState<string | undefined>(undefined)
+  const [activeRef, setActiveRef] = useState<string | undefined>(undefined)
+  const [zoom, setZoom] = useState(1)
+  const markup = useMemo(
+    () => (schematic === undefined ? '' : sanitizeSchematicSvg(schematic.svg)),
+    [schematic],
+  )
+  const activeNetEntry =
+    activeNet === undefined ? undefined : schematic?.nets.find((net) => net.code === activeNet)
+  const highlighted = new Set<string>(activeNetEntry?.nodes.map((node) => node.ref) ?? [])
+  if (activeRef !== undefined) highlighted.add(activeRef)
+  const highlightKey = [...highlighted].sort().join('|')
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (host === null) return
+    for (const hit of host.querySelectorAll('.hermod-svg-hit')) {
+      hit.classList.remove('hermod-svg-hit')
+    }
+    if (highlighted.size === 0) return
+    for (const desc of host.querySelectorAll('desc')) {
+      const ref = desc.textContent?.trim()
+      if (ref !== undefined && highlighted.has(ref)) {
+        desc.closest('g')?.classList.add('hermod-svg-hit')
+      }
+    }
+  }, [markup, highlightKey])
+
+  return (
+    <section className="hermod-schematic" aria-label="原理图">
+      <header>
+        <h3>原理图（SVG + 网表）</h3>
+        {schematic === undefined ? null : (
+          <span className="hermod-schematic-zoom">
+            <button
+              type="button"
+              aria-label="缩小原理图"
+              disabled={zoom <= 1}
+              onClick={() => setZoom((value) => Math.max(1, value - 0.5))}
+            >
+              −
+            </button>
+            <span>{`${Math.round(zoom * 100)}%`}</span>
+            <button
+              type="button"
+              aria-label="放大原理图"
+              disabled={zoom >= 4}
+              onClick={() => setZoom((value) => Math.min(4, value + 0.5))}
+            >
+              +
+            </button>
+          </span>
+        )}
+        <button
+          type="button"
+          className="hermod-button hermod-button--ghost"
+          disabled={busy}
+          onClick={onLoad}
+        >
+          {busy
+            ? '正在导出…'
+            : schematic === undefined
+              ? '加载原理图'
+              : '重新加载'}
+        </button>
+      </header>
+      {error === undefined ? null : <p className="hermod-form-error">{error}</p>}
+      {schematic === undefined ? (
+        <p className="hermod-evidence">
+          将 `schematicPath` 写入契约后加载；Thor 通过 kicad-cli 导出 SVG 并解析 kicadsexpr 网表。
+        </p>
+      ) : (
+        <>
+          <div className="hermod-schematic-layout">
+            <div
+              className="hermod-schematic-svg"
+              ref={hostRef}
+              style={{ '--hermod-schematic-zoom': String(zoom) } as CSSProperties}
+              dangerouslySetInnerHTML={{ __html: markup }}
+            />
+            <div className="hermod-schematic-nets">
+              <header>
+                <strong>{`网络（${schematic.netCount}）`}</strong>
+                {activeNet === undefined && activeRef === undefined ? null : (
+                  <button
+                    type="button"
+                    className="hermod-link"
+                    onClick={() => {
+                      setActiveNet(undefined)
+                      setActiveRef(undefined)
+                    }}
+                  >
+                    清除高亮
+                  </button>
+                )}
+              </header>
+              <ul>
+                {schematic.nets.map((net) => {
+                  const active = net.code === activeNet
+                  return (
+                    <li key={net.code}>
+                      <button
+                        type="button"
+                        data-active={active || undefined}
+                        data-related={
+                          activeRef !== undefined &&
+                          net.nodes.some((node) => node.ref === activeRef)
+                            ? true
+                            : undefined
+                        }
+                        onClick={() => {
+                          setActiveNet(active ? undefined : net.code)
+                          setActiveRef(undefined)
+                        }}
+                      >
+                        <strong>{net.name}</strong>
+                        <small>
+                          {`#${net.code} · ${net.nodes
+                            .map((node) => `${node.ref}.${node.pin}`)
+                            .join(', ')}`}
+                        </small>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+              <header>
+                <strong>{`元件（${schematic.componentCount}）`}</strong>
+              </header>
+              <div className="hermod-schematic-components">
+                {schematic.components.map((component) => (
+                  <button
+                    key={component.ref}
+                    type="button"
+                    data-active={activeRef === component.ref || undefined}
+                    title={component.footprint}
+                    onClick={() =>
+                      setActiveRef(activeRef === component.ref ? undefined : component.ref)
+                    }
+                  >
+                    {component.value === undefined
+                      ? component.ref
+                      : `${component.ref} · ${component.value}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <dl className="hermod-geometry-stats">
+            <div>
+              <dt>元件</dt>
+              <dd>{schematic.componentCount}</dd>
+            </div>
+            <div>
+              <dt>网络</dt>
+              <dd>{schematic.netCount}</dd>
+            </div>
+            <div>
+              <dt>SVG</dt>
+              <dd>{`${schematic.svgBytes} B`}</dd>
+            </div>
+            <div>
+              <dt>库版本</dt>
+              <dd>{schematic.libraryVersion}</dd>
+            </div>
+            {schematic.truncated ? (
+              <div>
+                <dt>截断</dt>
+                <dd>是</dd>
+              </div>
+            ) : null}
+          </dl>
+        </>
+      )}
+    </section>
+  )
 }
 
 function GeometryView({

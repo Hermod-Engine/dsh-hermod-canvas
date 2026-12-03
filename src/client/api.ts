@@ -164,6 +164,42 @@ export interface CanvasMeshOutcome {
   indices: number[]
 }
 
+/** One netlist node (component pin on a net). */
+export interface CanvasSchematicNode {
+  ref: string
+  pin: string
+  pintype?: string
+}
+
+/** One parsed KiCad net. */
+export interface CanvasSchematicNet {
+  code: string
+  name: string
+  class?: string
+  nodes: CanvasSchematicNode[]
+}
+
+/** One parsed component. */
+export interface CanvasSchematicComponent {
+  ref: string
+  value?: string
+  footprint?: string
+}
+
+/** Schematic SVG plus parsed netlist data. */
+export interface CanvasSchematicOutcome {
+  schematicPath: string
+  svgPath: string
+  svg: string
+  svgBytes: number
+  libraryVersion: string
+  componentCount: number
+  netCount: number
+  truncated: boolean
+  components: CanvasSchematicComponent[]
+  nets: CanvasSchematicNet[]
+}
+
 export interface CanvasSnapshot {
   id: string
   stage: CanvasStage
@@ -239,6 +275,11 @@ export interface CanvasApi {
     canvasId: string,
     options?: { stepPath?: string; tolerance?: number; maxTriangles?: number; signal?: AbortSignal },
   ): Promise<CanvasMeshOutcome>
+  /** Export the schematic SVG and parsed netlist for the electrical view. */
+  schematic(
+    canvasId: string,
+    options?: { schematicPath?: string; signal?: AbortSignal },
+  ): Promise<CanvasSchematicOutcome>
   hotspot(
     canvasId: string,
     input: { level: RiskLevel; reason: string; target: RiskHotspot['target'] },
@@ -357,6 +398,20 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
           ...(expectedRevision === undefined ? {} : { expectedRevision }),
         },
         signal,
+      ),
+    schematic: (
+      canvasId: string,
+      options?: { schematicPath?: string; signal?: AbortSignal },
+    ) =>
+      call<CanvasSchematicOutcome>(
+        'schematic',
+        {
+          canvasId,
+          ...(options?.schematicPath === undefined
+            ? {}
+            : { schematicPath: options.schematicPath }),
+        },
+        options?.signal,
       ),
   }
 }

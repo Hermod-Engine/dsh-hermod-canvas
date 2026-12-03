@@ -2,7 +2,7 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（P7：双向定位与多视图）
+## 当前状态（P8：原理图视图与客户端测试）
 
 已实现：
 
@@ -19,6 +19,8 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 - 真实几何（P4）：机械阶段按契约 `stepPath` 调用 `canvas.mesh`，由 Magni 细分 STEP 的 BRep 三角网格；支持 WebGL（three.js）与 Canvas2D 软件光栅回退，可旋转/缩放并显示三角面、顶点、尺寸、容差与库版本；
 - 装配体与证据定位（P5）：契约 `parts` 合并为多部件网格并按部件着色；机械门禁的 `interferenceRegions` 渲染为红色线框盒，电气 DRC 违规项位置渲染为红色标记点（两套渲染路径都支持）；
 - 证据↔几何联动（P6）：几何视图提供标注列表（干涉区域/DRC 点），点击即聚焦并高亮为黄色；证据卡的「定位几何」按钮会跳转机械阶段并聚焦对应标注，支持清除定位。机械 `interferenceRegions` 与电气 DRC `violations[].items[].pos` 可直接聚焦——相机对准干涉区/DRC 点并在两套渲染路径中高亮，干涉体积来自门禁 `details.interferenceRegions[].volume`；
+- 原理图视图（P8）：电子阶段通过 `canvas.schematic` 加载 Thor 导出的 KiCad SVG 与解析后的网表；SVG 先去除脚本/事件属性再内联，网络列表点选后按网表节点把对应参考位号的 `<desc>` 文本组高亮为橙色，元件列表点选反向标记相关网络，支持 1×–4× 缩放；KiCad SVG 不携带网络几何 id，导线级高亮需要额外解析 `.kicad_sch` 坐标；
+- 客户端测试（P8）：接入官方 `@deepseek-ai/dsh-client-test-runtime`（`SlotTestRuntime` + jsdom），以真实 `apply` 注册路径挂载 `HermodCanvas`，覆盖实时画布/推荐/热点渲染、决策问答 RPC、阶段切换、原理图 SVG 加载与网络高亮；vitest 通过 alias 把 DSH `/client` 入口指向源码并补齐 UI 依赖闭包；
 - 双向定位与多视图（P7）：几何场景内的干涉框与 DRC 标记可直接点选（three.js 射线拾取 / Canvas2D 最近标注拾取），反查并激活对应证据卡；标注列表点选同样联动证据卡与「标注来源」横幅，清除定位会同时清空证据卡高亮；新增「3D 装配 / PCB 顶视」视图切换，PCB 顶视基于真实 STEP 网格做俯视投影，同样支持标注点选与定位。
 
 ## 数据通道
@@ -41,6 +43,7 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 | 样式 | `src/client/styles.css` | 构建时内联进客户端模块，加载时注入 `<style data-hermod-canvas>` |
 | 协议 | `src/client/api.ts` | JSON-RPC 端点类型与 `createCanvasApi` |
 | 构建 | `scripts/build.mjs` | tsc 产出 Node 面；esbuild 产出 DSH 客户端制品 |
+| 客户端测试 | `tests/client/*.tsx` + `vitest.config.ts` | 官方 SlotTestRuntime（jsdom），源码 alias 与假 RPC |
 
 客户端制品必须调用 `window.__ModuleLoader__.load({ id, factory, meta })`，并通过注入的 `require` 解析 React 等共享模块。`scripts/build.mjs` 负责这层包装，并在构建时校验 React 没有被内联。
 
@@ -53,6 +56,8 @@ pnpm typecheck
 pnpm test
 pnpm build
 ```
+
+`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言画布渲染、决策问答、阶段切换与原理图网络高亮。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
 
 ## 本地挂载
 
@@ -78,5 +83,5 @@ npx @deepseek-ai/dsh@0.2.2-rc.5 --patch /tmp/hermod-canvas.cordis.yml --profile 
 
 ## 后续
 
-1. 原理图视图：Thor 导出原理图/网表后按网络高亮器件与 DRC 关联。
-2. 客户端组件测试接入 DSH 的 client test runtime。
+1. 导线级网络高亮：解析 `.kicad_sch` 的 wire/label 坐标，把网络高亮从参考位号扩展到导线几何。
+2. 把 ERC/DRC 违规项与原理图元件/网络联动定位。
