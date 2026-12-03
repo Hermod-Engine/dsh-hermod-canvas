@@ -427,6 +427,52 @@ export interface DesignTree {
   }
 }
 
+export interface DebugSuggestion {
+  id: string
+  cardId: string
+  title: string
+  detail: string
+  expected: string
+  status: 'pending' | 'passed' | 'failed'
+  evidence?: string
+  confirmedAt?: string
+}
+
+export interface DebugCase {
+  id: string
+  symptom: string
+  reportedAt: string
+  status: 'open' | 'diagnosing' | 'confirmed' | 'closed'
+  candidateCardIds: string[]
+  suggestions: DebugSuggestion[]
+  resolution?: 'passed' | 'failed'
+  resolvedAt?: string
+  evidence: string[]
+}
+
+export interface DebugMutation {
+  snapshot: CanvasSnapshot
+  case: DebugCase
+}
+
+/** Repeated proposal window entry generated after a debug case passes. */
+export interface UpgradeProposal {
+  id: string
+  cardId: string
+  cardTitle: string
+  title: string
+  rationale: string
+  action: string
+  priority: 'recommended' | 'optional'
+  downstream: { executor: string; check: string }[]
+}
+
+export interface DebugUpgradeMutation {
+  snapshot: CanvasSnapshot
+  proposals: UpgradeProposal[]
+  decisionNodes: DecisionNode[]
+}
+
 export interface CanvasSnapshot {
   id: string
   stage: CanvasStage
@@ -439,6 +485,8 @@ export interface CanvasSnapshot {
   gateReports: GateReport[]
   /** Engineering suggestion tree; absent until the proposal is decomposed. */
   tree?: DesignTree
+  /** Physical-world debug sessions. */
+  debugCases?: DebugCase[]
   createdAt: string
   updatedAt: string
 }
@@ -558,6 +606,42 @@ export interface CanvasApi {
   bom(canvasId: string, signal?: AbortSignal): Promise<BomAggregate>
   /** Deterministic procurement completeness gate. */
   bomCompleteness(canvasId: string, signal?: AbortSignal): Promise<BomCompleteness>
+  debugCases(canvasId: string, signal?: AbortSignal): Promise<DebugCase[]>
+  reportDebug(
+    canvasId: string,
+    symptom: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<DebugMutation>
+  confirmDebugSuggestion(
+    canvasId: string,
+    caseId: string,
+    suggestionId: string,
+    evidence: string,
+    passed: boolean,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<DebugMutation>
+  resolveDebugCase(
+    canvasId: string,
+    caseId: string,
+    resolution: 'passed' | 'failed',
+    evidence: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<DebugMutation>
+  debugUpgrades(
+    canvasId: string,
+    caseId: string,
+    signal?: AbortSignal,
+  ): Promise<UpgradeProposal[]>
+  applyDebugUpgrades(
+    canvasId: string,
+    caseId: string,
+    upgradeIds: string[],
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<DebugUpgradeMutation>
   revise(
     canvasId: string,
     patch: Record<string, unknown>,
@@ -729,6 +813,63 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
           cardId,
           candidate,
           ...(reason === undefined ? {} : { reason }),
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    debugCases: (canvasId, signal) => call('debug.cases', { canvasId }, signal),
+    reportDebug: (canvasId, symptom, expectedRevision, signal) =>
+      call(
+        'debug.report',
+        {
+          canvasId,
+          symptom,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    confirmDebugSuggestion: (
+      canvasId,
+      caseId,
+      suggestionId,
+      evidence,
+      passed,
+      expectedRevision,
+      signal,
+    ) =>
+      call(
+        'debug.confirm',
+        {
+          canvasId,
+          caseId,
+          suggestionId,
+          evidence,
+          passed,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    resolveDebugCase: (canvasId, caseId, resolution, evidence, expectedRevision, signal) =>
+      call(
+        'debug.resolve',
+        {
+          canvasId,
+          caseId,
+          resolution,
+          evidence,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    debugUpgrades: (canvasId, caseId, signal) =>
+      call('debug.upgrades', { canvasId, caseId }, signal),
+    applyDebugUpgrades: (canvasId, caseId, upgradeIds, expectedRevision, signal) =>
+      call(
+        'debug.apply-upgrades',
+        {
+          canvasId,
+          caseId,
+          upgradeIds,
           ...(expectedRevision === undefined ? {} : { expectedRevision }),
         },
         signal,

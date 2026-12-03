@@ -1819,3 +1819,264 @@
   padding-left: 18px;
   color: color-mix(in srgb, CanvasText 70%, transparent);
 }
+
+/* Debug sessions */
+.hermod-tree-card[data-debug] {
+  outline: 2px solid color-mix(in srgb, #f5a524 70%, transparent);
+  outline-offset: -1px;
+}
+
+.hermod-debug {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+  background: color-mix(in srgb, Canvas 94%, CanvasText 3%);
+}
+
+.hermod-debug > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hermod-debug > header strong {
+  font-size: 12px;
+}
+
+.hermod-debug-report {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.hermod-debug-report input,
+.hermod-debug-confirm input,
+.hermod-debug-resolve input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  background: color-mix(in srgb, Canvas 92%, CanvasText 3%);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+}
+
+.hermod-debug-cases {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hermod-debug-cases > li {
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
+  background: color-mix(in srgb, Canvas 96%, CanvasText 2%);
+}
+
+.hermod-debug-cases > li[data-status='confirmed'] {
+  border-color: color-mix(in srgb, #2fbf71 40%, transparent);
+}
+
+.hermod-debug-cases > li > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hermod-debug-cases > li > header em {
+  font-style: normal;
+  font-size: 10px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #f5a524 14%, transparent);
+  color: color-mix(in srgb, #f5a524 76%, CanvasText 24%);
+}
+
+.hermod-debug-cases > li[data-status='confirmed'] > header em {
+  background: color-mix(in srgb, #2fbf71 14%, transparent);
+  color: color-mix(in srgb, #2fbf71 76%, CanvasText 24%);
+}
+
+.hermod-debug-candidates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.hermod-debug-candidates button {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #f5a524 40%, transparent);
+  background: color-mix(in srgb, #f5a524 8%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.hermod-debug-suggestions {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hermod-debug-suggestions > li {
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, CanvasText 3%, transparent);
+}
+
+.hermod-debug-suggestions > li[data-status='failed'] {
+  background: color-mix(in srgb, #e5484d 7%, transparent);
+}
+
+.hermod-debug-suggestion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.hermod-debug-suggestion-head span {
+  font-size: 10px;
+  color: color-mix(in srgb, CanvasText 55%, transparent);
+}
+
+.hermod-debug-suggestions p {
+  margin: 3px 0 0;
+  font-size: 10px;
+  color: color-mix(in srgb, CanvasText 68%, transparent);
+}
+
+.hermod-debug-suggestions small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: color-mix(in srgb, CanvasText 55%, transparent);
+}
+
+.hermod-debug-suggestions em {
+  display: block;
+  margin-top: 4px;
+  font-style: normal;
+  font-size: 10px;
+  color: color-mix(in srgb, #2fbf71 76%, CanvasText 24%);
+}
+
+.hermod-debug-confirm,
+.hermod-debug-resolve {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.hermod-debug-reflux {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: color-mix(in srgb, #2fbf71 76%, CanvasText 24%);
+}
+
+.hermod-debug-upgrades {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, CanvasText 14%, transparent);
+}
+
+.hermod-debug-upgrades > header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hermod-debug-upgrades > header strong {
+  font-size: 11px;
+}
+
+.hermod-debug-upgrades > header span {
+  font-size: 10px;
+  color: color-mix(in srgb, CanvasText 52%, transparent);
+}
+
+.hermod-debug-upgrades ul {
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hermod-debug-upgrades li label {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 7px;
+  border-radius: 8px;
+  background: color-mix(in srgb, CanvasText 3%, transparent);
+  cursor: pointer;
+}
+
+.hermod-debug-upgrades li[data-priority='recommended'] label {
+  background: color-mix(in srgb, #f5a524 7%, transparent);
+}
+
+.hermod-debug-upgrades li input {
+  margin-top: 2px;
+}
+
+.hermod-debug-upgrades li div {
+  flex: 1;
+  min-width: 0;
+}
+
+.hermod-debug-upgrades li strong {
+  display: block;
+  font-size: 11px;
+}
+
+.hermod-debug-upgrades li p {
+  margin: 2px 0 0;
+  font-size: 10px;
+  color: color-mix(in srgb, CanvasText 66%, transparent);
+}
+
+.hermod-debug-upgrades li small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: color-mix(in srgb, CanvasText 52%, transparent);
+}
+
+.hermod-debug-upgrades li em {
+  flex: none;
+  font-style: normal;
+  font-size: 9px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, CanvasText 8%, transparent);
+  color: color-mix(in srgb, CanvasText 62%, transparent);
+}
+
+.hermod-debug-upgrades li[data-priority='recommended'] em {
+  background: color-mix(in srgb, #f5a524 16%, transparent);
+  color: color-mix(in srgb, #f5a524 76%, CanvasText 24%);
+}
+
+.hermod-debug-upgrade-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}

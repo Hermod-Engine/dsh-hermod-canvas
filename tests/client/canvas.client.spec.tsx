@@ -103,6 +103,61 @@ const BOM = {
   missing: [{ cardId: 'dc_power', title: '电源输入', selectionType: 'power.input' }],
 }
 
+const DEBUG_CASE = {
+  id: 'dbg_1',
+  symptom: 'USB 供电不稳定',
+  reportedAt: NOW,
+  status: 'open' as const,
+  candidateCardIds: ['dc_power'],
+  suggestions: [
+    {
+      id: 'dsg_1',
+      cardId: 'dc_power',
+      title: '量测供电电压、纹波与地回路',
+      detail: '在负载变化下测量输入电压、纹波和回流路径。',
+      expected: '电压与纹波在器件规格范围内，地回路连续。',
+      status: 'pending' as const,
+    },
+    {
+      id: 'dsg_2',
+      cardId: 'dc_power',
+      title: '核对「供电与能源」契约与证据',
+      detail: '对照提案契约与最近一次门禁证据。',
+      expected: '契约字段完整，卡片状态与证据一致。',
+      status: 'pending' as const,
+    },
+  ],
+  evidence: [] as string[],
+}
+
+const CONFIRMED_DEBUG_CASE = {
+  ...DEBUG_CASE,
+  status: 'confirmed' as const,
+  resolution: 'passed' as const,
+  resolvedAt: NOW,
+  suggestions: DEBUG_CASE.suggestions.map((entry) => ({
+    ...entry,
+    status: 'passed' as const,
+    evidence: '示波器测得 5.02V',
+    confirmedAt: NOW,
+  })),
+  evidence: ['示波器测得 5.02V'],
+}
+
+const UPGRADE = {
+  id: 'up_dbg_1_dc_power',
+  cardId: 'dc_power',
+  cardTitle: '供电与能源',
+  title: '提升「供电与能源」供电余量',
+  rationale: '症状「USB 供电不稳定」在实测中已排除，证据：示波器测得 5.02V',
+  action: '按实测压降/纹波提高选型余量，补充输入保护、测试点与热校验。',
+  priority: 'recommended' as const,
+  downstream: [
+    { executor: 'thor', check: 'drc' },
+    { executor: 'magni', check: 'thermal' },
+  ],
+}
+
 function snapshot(overrides: Partial<CanvasSnapshot> = {}): CanvasSnapshot {
   return {
     id: 'cv_1',
@@ -335,6 +390,84 @@ function makeRpc(canvas: CanvasSnapshot): FakeRpc {
                 },
               ],
               aggregate: BOM,
+            },
+          }
+        case 'canvas.debug.upgrades':
+          return { ok: true, value: [UPGRADE] }
+        case 'canvas.debug.apply-upgrades':
+          return {
+            ok: true,
+            value: {
+              snapshot: {
+                ...canvas,
+                revision: canvas.revision + 2,
+                tree: TREE,
+                debugCases: [CONFIRMED_DEBUG_CASE],
+                decisionNodes: [
+                  {
+                    id: 'dn_upgrade',
+                    field: 'upgrade.dc_power',
+                    title: '升级提案：提升「供电与能源」供电余量',
+                    evidence: UPGRADE.rationale,
+                    options: [],
+                    allowFreeText: true,
+                    createdAt: NOW,
+                  },
+                ],
+              },
+              proposals: [UPGRADE],
+              decisionNodes: [
+                {
+                  id: 'dn_upgrade',
+                  field: 'upgrade.dc_power',
+                  title: '升级提案：提升「供电与能源」供电余量',
+                  evidence: UPGRADE.rationale,
+                  options: [],
+                  allowFreeText: true,
+                  createdAt: NOW,
+                },
+              ],
+            },
+          }
+        case 'canvas.debug.cases':
+          return { ok: true, value: [DEBUG_CASE] }
+        case 'canvas.debug.report':
+          return {
+            ok: true,
+            value: {
+              snapshot: {
+                ...canvas,
+                revision: canvas.revision + 1,
+                tree: TREE,
+                debugCases: [DEBUG_CASE],
+              },
+              case: DEBUG_CASE,
+            },
+          }
+        case 'canvas.debug.confirm':
+          return {
+            ok: true,
+            value: {
+              snapshot: {
+                ...canvas,
+                revision: canvas.revision + 1,
+                tree: TREE,
+                debugCases: [CONFIRMED_DEBUG_CASE],
+              },
+              case: CONFIRMED_DEBUG_CASE,
+            },
+          }
+        case 'canvas.debug.resolve':
+          return {
+            ok: true,
+            value: {
+              snapshot: {
+                ...canvas,
+                revision: canvas.revision + 1,
+                tree: TREE,
+                debugCases: [CONFIRMED_DEBUG_CASE],
+              },
+              case: CONFIRMED_DEBUG_CASE,
             },
           }
         case 'canvas.selection.bind':
@@ -841,4 +974,77 @@ describe('Hermod canvas panel', () => {
     expect(view.view.getByText('画布契约（JSON）')).toBeTruthy()
     expect(view.view.getByText('加载 STEP 几何')).toBeTruthy()
   })
+
+  it('reports a symptom, highlights candidate cards and silently confirms debug evidence', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    await openTree(view, fake)
+
+    fireEvent.click(view.view.getByText('实机调试'))
+    const input = view.container.querySelector('.hermod-debug-report input')!
+    fireEvent.change(input, { target: { value: 'USB 供电不稳定' } })
+    fireEvent.click(view.view.getByText('定位问题'))
+
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.debug.report')
+    })
+    const report = fake.calls.find((call) => call.endpoint === 'canvas.debug.report')
+    expect(report?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      symptom: 'USB 供电不稳定',
+      expectedRevision: 4,
+    })
+
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('量测供电电压、纹波与地回路')
+    })
+    expect(cardButton(view, '供电与能源').getAttribute('data-debug')).toBe('true')
+
+    const evidenceInput = view.container.querySelector('.hermod-debug-confirm input')!
+    fireEvent.change(evidenceInput, { target: { value: '示波器测得 5.02V' } })
+    const pass = [...view.container.querySelectorAll('.hermod-debug-confirm button')].find(
+      (button) => button.textContent === '通过',
+    )
+    fireEvent.click(pass!)
+
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.debug.confirm')
+    })
+    const confirm = fake.calls.find((call) => call.endpoint === 'canvas.debug.confirm')
+    expect(confirm?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      caseId: 'dbg_1',
+      suggestionId: 'dsg_1',
+      evidence: '示波器测得 5.02V',
+      passed: true,
+      expectedRevision: 4,
+    })
+
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('已静默回流 B 级知识库')
+    })
+
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.debug.upgrades')
+      expect(view.container.textContent).toContain('提升「供电与能源」供电余量')
+    })
+    fireEvent.click(view.view.getByText('生成升级提案'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.debug.apply-upgrades',
+      )
+    })
+    const apply = fake.calls.find(
+      (call) => call.endpoint === 'canvas.debug.apply-upgrades',
+    )
+    expect(apply?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      caseId: 'dbg_1',
+      upgradeIds: [UPGRADE.id],
+      expectedRevision: 4,
+    })
+  })
+
 })

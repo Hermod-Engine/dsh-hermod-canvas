@@ -30,6 +30,8 @@ import type {
   CanvasCandidateOutcome,
   CanvasGateOutcome,
   CanvasMeshOutcome,
+  DebugCase,
+  UpgradeProposal,
   CanvasSchematicOutcome,
   CanvasModule,
   CanvasSnapshot,
@@ -391,6 +393,8 @@ export function HermodCanvas(
   const [treeBusy, setTreeBusy] = useState(false)
   const [treeSelection, setTreeSelection] = useState<string | undefined>(undefined)
   const [selectionTypes, setSelectionTypes] = useState<SelectionTypeSpec[]>([])
+  const [upgradesByCase, setUpgradesByCase] = useState<Record<string, UpgradeProposal[]>>({})
+  const [upgradeBusy, setUpgradeBusy] = useState<string | undefined>(undefined)
   const [canvas, setCanvas] = useState<CanvasSnapshot | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -460,6 +464,27 @@ export function HermodCanvas(
       .catch(() => undefined)
     return () => controller.abort()
   }, [api])
+
+  useEffect(() => {
+    const current = canvas
+    if (current === undefined) return
+    let cancelled = false
+    for (const entry of current.debugCases ?? []) {
+      if (entry.status !== 'confirmed' || upgradesByCase[entry.id] !== undefined) continue
+      void api
+        .debugUpgrades(current.id, entry.id)
+        .then((list) => {
+          if (cancelled) return
+          setUpgradesByCase((previous) =>
+            previous[entry.id] === undefined ? { ...previous, [entry.id]: list } : previous,
+          )
+        })
+        .catch(() => undefined)
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [api, canvas, upgradesByCase])
 
   const applyCanvas = (next: CanvasSnapshot): void => {
     setCanvas(next)
@@ -662,6 +687,88 @@ export function HermodCanvas(
   const checkBom = async (): Promise<BomCompleteness> => {
     if (canvas === undefined) throw new Error('尚未创建画布。')
     return await api.bomCompleteness(canvas.id)
+  }
+
+  const reportDebug = async (symptom: string): Promise<void> => {
+    if (canvas === undefined || symptom.trim() === '') return
+    try {
+      const result = await api.reportDebug(canvas.id, symptom.trim(), canvas.revision)
+      applyCanvas(result.snapshot)
+      setNote(`已创建调试会话：候选 ${result.case.candidateCardIds.length} 张功能卡。`)
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const confirmDebug = async (
+    caseId: string,
+    suggestionId: string,
+    evidence: string,
+    passed: boolean,
+  ): Promise<void> => {
+    if (canvas === undefined) return
+    try {
+      const result = await api.confirmDebugSuggestion(
+        canvas.id,
+        caseId,
+        suggestionId,
+        evidence,
+        passed,
+        canvas.revision,
+      )
+      applyCanvas(result.snapshot)
+      setNote(
+        result.case.status === 'confirmed'
+          ? '调试通过，真实工程经验已静默回流 B 级知识库。'
+          : '调试建议已更新。',
+      )
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const resolveDebug = async (
+    caseId: string,
+    resolution: 'passed' | 'failed',
+    evidence: string,
+  ): Promise<void> => {
+    if (canvas === undefined) return
+    try {
+      const result = await api.resolveDebugCase(
+        canvas.id,
+        caseId,
+        resolution,
+        evidence,
+        canvas.revision,
+      )
+      applyCanvas(result.snapshot)
+      setNote(
+        result.case.status === 'confirmed'
+          ? '调试通过，真实工程经验已静默回流 B 级知识库。'
+          : '调试结果已记录。',
+      )
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const applyUpgrades = async (caseId: string, upgradeIds: string[]): Promise<void> => {
+    if (canvas === undefined || upgradeIds.length === 0) return
+    setUpgradeBusy(caseId)
+    try {
+      const result = await api.applyDebugUpgrades(
+        canvas.id,
+        caseId,
+        upgradeIds,
+        canvas.revision,
+      )
+      applyCanvas(result.snapshot)
+      setNote(`已生成 ${result.decisionNodes.length} 个升级提案决策节点。`)
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setUpgradeBusy(undefined)
+    }
   }
 
   const previewModule = async (kind: string): Promise<void> => {
@@ -974,6 +1081,20 @@ export function HermodCanvas(
               onRemoveAlternate={(cardId, mpn) => void removeCandidateAlternate(cardId, mpn)}
               onBom={loadBom}
               onCheckBom={checkBom}
+              debugCases={canvas?.debugCases ?? []}
+              onReportDebug={(symptom) => void reportDebug(symptom)}
+              onConfirmDebug={(caseId, suggestionId, evidence, passed) =>
+                void confirmDebug(caseId, suggestionId, evidence, passed)
+              }
+              onResolveDebug={(caseId, resolution, evidence) =>
+                void resolveDebug(caseId, resolution, evidence)
+              }
+              upgradesByCase={upgradesByCase}
+              upgradeBusy={upgradeBusy}
+              onApplyUpgrades={(caseId, upgradeIds) =>
+                void applyUpgrades(caseId, upgradeIds)
+              }
+              onShowFlow={() => setView('stage')}
             />
           ) : loading ? (
             <p className="hermod-empty">正在读取画布…</p>
@@ -1109,6 +1230,19 @@ const TREE_STATUS_LABELS: Record<DesignCardStatus, string> = {
 
 const SETTLED_CARD_STATUSES = new Set<DesignCardStatus>(['Accepted', 'Verified', 'Frozen'])
 
+const DEBUG_STATUS_LABELS: Record<string, string> = {
+  open: '待定位',
+  diagnosing: '调试中',
+  confirmed: '已通过',
+  closed: '已关闭',
+}
+
+const DEBUG_SUGGESTION_LABELS: Record<string, string> = {
+  pending: '待确认',
+  passed: '通过',
+  failed: '失败',
+}
+
 const BOM_RISK_LABELS: Record<string, string> = {
   NO_OFFER: '无报价',
   INSUFFICIENT_STOCK: '库存不足',
@@ -1164,6 +1298,7 @@ function TreeBranch({
   onDragState,
   portDrag,
   onDropPort,
+  debugCardIds,
 }: {
   card: DesignCard
   cardsByParent: Map<string | null, DesignCard[]>
@@ -1175,6 +1310,7 @@ function TreeBranch({
   onDragState: (id: string | undefined) => void
   portDrag: PortDrag | undefined
   onDropPort: (source: PortDrag, targetCardId: string) => void
+  debugCardIds: Set<string>
 }) {
   const children = cardsByParent.get(card.id) ?? []
   const dropTarget =
@@ -1189,6 +1325,7 @@ function TreeBranch({
         data-status={card.status.toLowerCase()}
         data-active={card.id === selectedId || undefined}
         data-drop={dropTarget || undefined}
+        data-debug={debugCardIds.has(card.id) || undefined}
         draggable={canDrag}
         onDragStart={(event) => {
           if (!canDrag) return
@@ -1240,6 +1377,7 @@ function TreeBranch({
               onDragState={onDragState}
               portDrag={portDrag}
               onDropPort={onDropPort}
+              debugCardIds={debugCardIds}
             />
           ))}
         </ul>
@@ -1267,6 +1405,14 @@ function DesignTreeBoard({
   onRemoveAlternate,
   onBom,
   onCheckBom,
+  debugCases,
+  onReportDebug,
+  onConfirmDebug,
+  onResolveDebug,
+  upgradesByCase,
+  upgradeBusy,
+  onApplyUpgrades,
+  onShowFlow,
 }: {
   tree: DesignTree | undefined
   busy: boolean
@@ -1292,6 +1438,23 @@ function DesignTreeBoard({
   onRemoveAlternate: (cardId: string, mpn: string) => void
   onBom: () => Promise<BomAggregate>
   onCheckBom: () => Promise<BomCompleteness>
+  debugCases: DebugCase[]
+  onReportDebug: (symptom: string) => void
+  onConfirmDebug: (
+    caseId: string,
+    suggestionId: string,
+    evidence: string,
+    passed: boolean,
+  ) => void
+  onResolveDebug: (
+    caseId: string,
+    resolution: 'passed' | 'failed',
+    evidence: string,
+  ) => void
+  upgradesByCase: Record<string, UpgradeProposal[]>
+  upgradeBusy: string | undefined
+  onApplyUpgrades: (caseId: string, upgradeIds: string[]) => void
+  onShowFlow: () => void
 }) {
   const [draggingId, setDraggingId] = useState<string | undefined>(undefined)
   const [portDrag, setPortDrag] = useState<PortDrag | undefined>(undefined)
@@ -1308,6 +1471,10 @@ function DesignTreeBoard({
   const [bomCheck, setBomCheck] = useState<BomCompleteness | undefined>(undefined)
   const [bomBusy, setBomBusy] = useState(false)
   const [bomError, setBomError] = useState<string | undefined>(undefined)
+  const [debugOpen, setDebugOpen] = useState(false)
+  const [debugSymptom, setDebugSymptom] = useState('')
+  const [debugEvidence, setDebugEvidence] = useState<Record<string, string>>({})
+  const [upgradeSelection, setUpgradeSelection] = useState<Record<string, string[]>>({})
   const selectedType = tree?.cards.find((card) => card.id === selectedId)?.selectionType
 
   useEffect(() => {
@@ -1382,6 +1549,24 @@ function DesignTreeBoard({
     })
     setPortDrag(undefined)
   }
+  const upgradeIdsFor = (caseId: string, list: UpgradeProposal[]): string[] =>
+    upgradeSelection[caseId] ??
+    list.filter((entry) => entry.priority === 'recommended').map((entry) => entry.id)
+
+  const toggleUpgrade = (
+    caseId: string,
+    upgradeId: string,
+    list: UpgradeProposal[],
+  ): void => {
+    const current = upgradeIdsFor(caseId, list)
+    const next = current.includes(upgradeId)
+      ? current.filter((entry) => entry !== upgradeId)
+      : [...current, upgradeId]
+    setUpgradeSelection((previous) => ({ ...previous, [caseId]: next }))
+  }
+
+  const activeDebug = [...debugCases].reverse().find((entry) => entry.status !== 'closed')
+  const debugCardIds = new Set(activeDebug?.candidateCardIds ?? [])
   const readiness = selected === undefined ? undefined : treeReadiness(tree, selected.id)
   const canAccept = selected?.status === 'Proposed'
   const canWithdraw = selected?.status === 'Accepted'
@@ -1444,6 +1629,14 @@ function DesignTreeBoard({
           <button type="button" className="hermod-button" onClick={() => void openBom()}>
             BOM 汇总
           </button>
+          <button
+            type="button"
+            className="hermod-button"
+            data-active={debugOpen || undefined}
+            onClick={() => setDebugOpen((open) => !open)}
+          >
+            实机调试
+          </button>
           <button type="button" className="hermod-button" disabled={busy} onClick={onPropose}>
             {busy ? '正在生成…' : '重新生成'}
           </button>
@@ -1466,6 +1659,7 @@ function DesignTreeBoard({
                 onDragState={setDraggingId}
                 portDrag={portDrag}
                 onDropPort={connectPortToCard}
+                debugCardIds={debugCardIds}
               />
             </ul>
           )}
@@ -1895,6 +2089,223 @@ function DesignTreeBoard({
                 </div>
               )}
             </>
+          )}
+        </section>
+      ) : null}
+      {debugOpen ? (
+        <section className="hermod-debug" aria-label="实机调试">
+          <header>
+            <strong>实机调试</strong>
+            <span className="hermod-tree-hint">症状定位 → 逐项确认 → 静默回流</span>
+            <button
+              type="button"
+              className="hermod-tree-edge-remove"
+              onClick={() => setDebugOpen(false)}
+            >
+              关闭
+            </button>
+          </header>
+          <div className="hermod-debug-report">
+            <input
+              value={debugSymptom}
+              placeholder="描述实机问题，例如：USB 供电不稳，插上电池后掉压"
+              onChange={(event) => setDebugSymptom(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && debugSymptom.trim() !== '') {
+                  onReportDebug(debugSymptom)
+                  setDebugSymptom('')
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="hermod-button hermod-button--primary"
+              disabled={debugSymptom.trim() === ''}
+              onClick={() => {
+                onReportDebug(debugSymptom)
+                setDebugSymptom('')
+              }}
+            >
+              定位问题
+            </button>
+          </div>
+          {debugCases.length === 0 ? (
+            <p className="hermod-tree-hint">暂无调试会话。提交症状后，插件会在树上高亮候选功能卡。</p>
+          ) : (
+            <ul className="hermod-debug-cases">
+              {debugCases.map((entry) => (
+                <li key={entry.id} data-status={entry.status}>
+                  <header>
+                    <strong>{entry.symptom}</strong>
+                    <em>{DEBUG_STATUS_LABELS[entry.status] ?? entry.status}</em>
+                  </header>
+                  <div className="hermod-debug-candidates">
+                    {entry.candidateCardIds.map((cardId) => (
+                      <button
+                        key={cardId}
+                        type="button"
+                        onClick={() => onSelect(cardId)}
+                      >
+                        {titleOf(cardId)}
+                      </button>
+                    ))}
+                  </div>
+                  <ul className="hermod-debug-suggestions">
+                    {entry.suggestions.map((suggestion) => (
+                      <li key={suggestion.id} data-status={suggestion.status}>
+                        <div className="hermod-debug-suggestion-head">
+                          <strong>{suggestion.title}</strong>
+                          <span>
+                            {DEBUG_SUGGESTION_LABELS[suggestion.status] ?? suggestion.status}
+                          </span>
+                        </div>
+                        <p>{suggestion.detail}</p>
+                        <small>预期：{suggestion.expected}</small>
+                        {suggestion.status === 'passed' ? (
+                          <em>证据：{suggestion.evidence}</em>
+                        ) : (
+                          <div className="hermod-debug-confirm">
+                            <input
+                              value={debugEvidence[suggestion.id] ?? ''}
+                              placeholder="实测证据（通过时必填）"
+                              onChange={(event) =>
+                                setDebugEvidence((previous) => ({
+                                  ...previous,
+                                  [suggestion.id]: event.target.value,
+                                }))
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="hermod-button"
+                              disabled={(debugEvidence[suggestion.id] ?? '').trim() === ''}
+                              onClick={() =>
+                                onConfirmDebug(
+                                  entry.id,
+                                  suggestion.id,
+                                  debugEvidence[suggestion.id] ?? '',
+                                  true,
+                                )
+                              }
+                            >
+                              通过
+                            </button>
+                            <button
+                              type="button"
+                              className="hermod-button"
+                              onClick={() =>
+                                onConfirmDebug(
+                                  entry.id,
+                                  suggestion.id,
+                                  debugEvidence[suggestion.id] ?? '',
+                                  false,
+                                )
+                              }
+                            >
+                              失败
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {entry.status === 'confirmed' ? (
+                    <>
+                      <p className="hermod-debug-reflux">
+                        调试通过，真实工程经验已静默回流 B 级知识库。
+                      </p>
+                      <div className="hermod-debug-upgrades">
+                        <header>
+                          <strong>功能升级提案</strong>
+                          <span>基于本次实测证据 · 决定后进入下一轮提案</span>
+                        </header>
+                        {(upgradesByCase[entry.id] ?? []).length === 0 ? (
+                          <p className="hermod-tree-hint">暂无升级建议。</p>
+                        ) : (
+                          <ul>
+                            {(upgradesByCase[entry.id] ?? []).map((proposal) => {
+                              const list = upgradesByCase[entry.id] ?? []
+                              const checked = upgradeIdsFor(entry.id, list).includes(
+                                proposal.id,
+                              )
+                              return (
+                                <li key={proposal.id} data-priority={proposal.priority}>
+                                  <label>
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() =>
+                                        toggleUpgrade(entry.id, proposal.id, list)
+                                      }
+                                    />
+                                    <div>
+                                      <strong>{proposal.title}</strong>
+                                      <p>{proposal.rationale}</p>
+                                      <small>{proposal.action}</small>
+                                    </div>
+                                    <em>
+                                      {proposal.priority === 'recommended' ? '推荐' : '可选'}
+                                    </em>
+                                  </label>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
+                        <div className="hermod-debug-upgrade-actions">
+                          <button
+                            type="button"
+                            className="hermod-button hermod-button--primary"
+                            disabled={
+                              upgradeIdsFor(entry.id, upgradesByCase[entry.id] ?? []).length ===
+                                0 || upgradeBusy === entry.id
+                            }
+                            onClick={() =>
+                              onApplyUpgrades(
+                                entry.id,
+                                upgradeIdsFor(entry.id, upgradesByCase[entry.id] ?? []),
+                              )
+                            }
+                          >
+                            {upgradeBusy === entry.id ? '生成中…' : '生成升级提案'}
+                          </button>
+                          <button
+                            type="button"
+                            className="hermod-button"
+                            onClick={onShowFlow}
+                          >
+                            到流程视图处理
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="hermod-debug-resolve">
+                      <input
+                        value={debugEvidence[entry.id] ?? ''}
+                        placeholder="整体确认证据（通过时必填）"
+                        onChange={(event) =>
+                          setDebugEvidence((previous) => ({
+                            ...previous,
+                            [entry.id]: event.target.value,
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="hermod-button"
+                        disabled={(debugEvidence[entry.id] ?? '').trim() === ''}
+                        onClick={() =>
+                          onResolveDebug(entry.id, 'passed', debugEvidence[entry.id] ?? '')
+                        }
+                      >
+                        整体确认通过
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       ) : null}
