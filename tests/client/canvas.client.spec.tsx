@@ -708,14 +708,27 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
               snapshot: { ...canvas, revision: canvas.revision + 1 },
               report: {
                 passed: true,
-                library_version: 'hermod-firmware-check@0.1.0',
+                library_version: 'hermod-firmware-check@0.2.0',
                 errors: [],
-                evidence: [{ kind: 'manifest', detail: 'c · esp32-s3' }],
+                evidence: [
+                  { kind: 'manifest', detail: 'c · esp32-s3' },
+                  { kind: 'pin', detail: 'U1: 1/1 引脚匹配' },
+                ],
                 manifest: {
                   language: 'c',
                   target: 'esp32-s3',
                   entry: 'src/main.c',
                   sources: ['src/main.c'],
+                  mcuRef: 'U1',
+                  pins: [{ pin: '1', net: 'SDA' }],
+                },
+                pinCheck: {
+                  mcuRef: 'U1',
+                  declared: 1,
+                  matched: 1,
+                  mismatched: 0,
+                  missing: 0,
+                  unused: 0,
                 },
                 checkedAt: NOW,
               },
@@ -1543,6 +1556,32 @@ describe('Hermod canvas panel', () => {
       artifactKind: 'firmware' as const,
       status: 'planned' as const,
       source: { field: 'firmwarePath', path: '/tmp/hermod-fw' },
+      firmwareCheck: {
+        passed: true,
+        library_version: 'hermod-firmware-check@0.2.0',
+        errors: [],
+        evidence: [
+          { kind: 'manifest', detail: 'c · esp32-s3' },
+          { kind: 'pin', detail: 'U1: 1/1 引脚匹配' },
+        ],
+        manifest: {
+          language: 'c',
+          target: 'esp32-s3',
+          entry: 'src/main.c',
+          sources: ['src/main.c'],
+          mcuRef: 'U1',
+          pins: [{ pin: '1', net: 'SDA' }],
+        },
+        pinCheck: {
+          mcuRef: 'U1',
+          declared: 1,
+          matched: 1,
+          mismatched: 0,
+          missing: 0,
+          unused: 0,
+        },
+        checkedAt: NOW,
+      },
     }
     const workspace = {
       ...WORKSPACE,
@@ -1569,6 +1608,9 @@ describe('Hermod canvas panel', () => {
     await waitFor(() => {
       expect(view.container.querySelector('.hermod-firmware-panel')).toBeTruthy()
     })
+    expect(view.container.querySelector('.hermod-firmware-panel')?.textContent).toContain(
+      '引脚校验：1/1 匹配',
+    )
     const pathInput = view.view.getByLabelText('固件项目路径')
     fireEvent.change(pathInput, { target: { value: '/tmp/hermod-fw' } })
     fireEvent.click(view.view.getByText('保存路径'))

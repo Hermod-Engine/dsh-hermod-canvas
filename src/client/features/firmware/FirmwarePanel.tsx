@@ -65,7 +65,8 @@ export function FirmwarePanel({
         </button>
       </div>
       <p className="hermod-tree-hint">
-        校验 hermod.firmware.json 的 language / target / entry / sources 与项目内文件；不会执行构建命令。
+        校验 hermod.firmware.json 的 language / target / entry / sources 与项目内文件；声明
+        mcuRef / pins 时还会与原理图网表交叉校验引脚与网络。不会执行构建命令。
       </p>
       {controller.error === undefined ? null : (
         <p className="hermod-form-error">{controller.error}</p>
@@ -97,7 +98,26 @@ export function FirmwarePanel({
                 <dt>入口</dt>
                 <dd>{report.manifest.entry}</dd>
               </div>
+              {report.manifest.mcuRef === undefined ? null : (
+                <div>
+                  <dt>MCU</dt>
+                  <dd>{report.manifest.mcuRef}</dd>
+                </div>
+              )}
+              {report.manifest.pins === undefined ? null : (
+                <div>
+                  <dt>引脚</dt>
+                  <dd>{report.manifest.pins.length} 条声明</dd>
+                </div>
+              )}
             </dl>
+          )}
+          {report.pinCheck === undefined ? null : (
+            <p className="hermod-tree-hint">
+              引脚校验：{report.pinCheck.matched}/{report.pinCheck.declared} 匹配，
+              {report.pinCheck.mismatched} 网络不一致，{report.pinCheck.missing} 缺失，
+              {report.pinCheck.unused} 个原理图引脚未声明。
+            </p>
           )}
           {report.errors.length === 0 ? null : (
             <ul className="hermod-errors">

@@ -586,11 +586,28 @@ export type DrawingArtifact =
 
 export type WorkspaceArtifactKind = DrawingArtifact | 'firmware'
 
+export interface FirmwarePin {
+  pin: string
+  net: string
+  function?: string
+}
+
 export interface FirmwareManifest {
   language: string
   target: string
   entry: string
   sources: string[]
+  mcuRef?: string
+  pins?: FirmwarePin[]
+}
+
+export interface FirmwarePinCheck {
+  mcuRef: string
+  declared: number
+  matched: number
+  mismatched: number
+  missing: number
+  unused: number
 }
 
 export interface FirmwareCheckError {
@@ -600,7 +617,7 @@ export interface FirmwareCheckError {
 }
 
 export interface FirmwareCheckEvidence {
-  kind: 'manifest' | 'entry' | 'source' | 'config'
+  kind: 'manifest' | 'entry' | 'source' | 'config' | 'pin'
   detail: string
 }
 
@@ -610,6 +627,7 @@ export interface FirmwareCheckReport {
   errors: FirmwareCheckError[]
   evidence: FirmwareCheckEvidence[]
   manifest?: FirmwareManifest
+  pinCheck?: FirmwarePinCheck
   checkedAt: string
 }
 
