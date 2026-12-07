@@ -1396,6 +1396,88 @@ describe('Hermod canvas panel', () => {
     })
   })
 
+  it('renders a selection review and answers with an alternate switch', async () => {
+    const reviewNode = {
+      id: 'dn_review',
+      field: 'selection-review.dc_power',
+      title: '选型复核：供电与能源',
+      evidence: '升级「提升供电余量」已纳入；当前主选型 TPS22918。',
+      options: [
+        {
+          id: 'keep',
+          label: '保留 TPS22918',
+          description: '维持当前主选型。',
+          cost: 'low' as const,
+          risk: 'low' as const,
+          downstream: [],
+        },
+        {
+          id: 'switch:TPS2595',
+          label: '切换为 TPS2595',
+          description: '切换时按卡片硬约束重新校验。',
+          cost: 'medium' as const,
+          risk: 'medium' as const,
+          downstream: [],
+        },
+        {
+          id: 'defer',
+          label: '暂缓选型复核',
+          description: '记录 Warning 热点。',
+          cost: 'low' as const,
+          risk: 'medium' as const,
+          downstream: [],
+        },
+      ],
+      allowFreeText: true,
+      createdAt: NOW,
+    }
+    const workspace = {
+      ...WORKSPACE,
+      nodes: WORKSPACE.nodes.map((node) =>
+        node.id === 'node:card:dc_power'
+          ? {
+              ...node,
+              badges: { ...node.badges, decisions: 1 },
+              refs: { ...node.refs, decisionIds: ['dn_review'] },
+            }
+          : node,
+      ),
+    }
+    const { view, fake } = await mountPanel(
+      snapshot({ decisionNodes: [reviewNode] }),
+      workspace,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+    fireEvent.click(
+      view.container.querySelector('.hermod-graph-node[data-node-id="node:card:dc_power"]')!,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')?.textContent).toContain(
+        '决策 1',
+      )
+    })
+    const decisionsTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent?.startsWith('决策'),
+    )
+    fireEvent.click(decisionsTab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-decision-panel')?.textContent).toContain(
+        '选型复核',
+      )
+    })
+    fireEvent.click(view.view.getByText('切换为 TPS2595'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.answer')
+    })
+    expect(fake.calls.find((call) => call.endpoint === 'canvas.answer')?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      nodeId: 'dn_review',
+      resolution: { optionId: 'switch:TPS2595' },
+    })
+  })
+
   it('shows gate evidence and locates the schematic from the graph', async () => {
     const { view, fake } = await mountPanel(snapshot())
     await waitFor(() => {

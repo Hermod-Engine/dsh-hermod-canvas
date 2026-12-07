@@ -16,6 +16,21 @@ const UPGRADE_LABELS: Record<UpgradeKind, string> = {
   acceptance: '验收项',
 }
 
+const SELECTION_REVIEW_PREFIX = 'selection-review.'
+
+function isSelectionReview(node: DecisionNode): boolean {
+  return node.field.startsWith(SELECTION_REVIEW_PREFIX)
+}
+
+function selectionReviewOutcome(node: DecisionNode): string | undefined {
+  const optionId = node.resolution?.optionId
+  if (optionId === 'keep') return '已保留现选型'
+  if (optionId === 'defer') return '已暂缓复核（记录 Warning 热点）'
+  if (optionId?.startsWith('switch:')) return `已切换为 ${optionId.slice('switch:'.length)}`
+  if (node.resolution?.freeText !== undefined) return '已记录自由方案（待人工落实）'
+  return undefined
+}
+
 function upgradeOutcome(node: DecisionNode): string | undefined {
   if (node.upgrade === undefined) return undefined
   if (node.resolution?.optionId === 'apply') return '已纳入本轮升级（写入卡片契约）'
@@ -73,11 +88,13 @@ function DecisionItem({
   }
 
   if (node.resolution !== undefined) {
-    const outcome = upgradeOutcome(node)
+    const outcome = upgradeOutcome(node) ?? selectionReviewOutcome(node)
+    const review = isSelectionReview(node)
     return (
       <li
         className="hermod-decision-resolved"
         data-upgrade={node.upgrade === undefined ? undefined : node.resolution.optionId}
+        data-review={review ? node.resolution.optionId : undefined}
       >
         <header>
           <strong>{node.title}</strong>
@@ -92,16 +109,22 @@ function DecisionItem({
             升级类型：{UPGRADE_LABELS[node.upgrade.kind]} · 卡片 {node.upgrade.cardId}
           </small>
         )}
+        {review ? (
+          <small>选型复核 · 卡片 {node.field.slice(SELECTION_REVIEW_PREFIX.length)}</small>
+        ) : null}
       </li>
     )
   }
 
+  const review = isSelectionReview(node)
   return (
-    <li>
+    <li data-review={review || undefined}>
       <section className="hermod-decision">
         <header>
           <h3>{node.title}</h3>
-          {node.upgrade === undefined ? (
+          {review ? (
+            <span className="hermod-pill hermod-pill--warning">选型复核</span>
+          ) : node.upgrade === undefined ? (
             <span className="hermod-pill hermod-pill--warning">待决策</span>
           ) : (
             <span className="hermod-pill hermod-pill--warning">
