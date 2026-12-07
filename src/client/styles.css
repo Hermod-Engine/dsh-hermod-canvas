@@ -3663,3 +3663,56 @@
   color: color-mix(in srgb, CanvasText 55%, transparent);
   min-width: 36px;
 }
+
+/* M19-C: manufacturing package artifact */
+.hermod-manufacturing-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.hermod-manufacturing-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 10.5px;
+}
+
+.hermod-manufacturing-files li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.hermod-manufacturing-files strong {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, CanvasText 7%, transparent);
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.hermod-manufacturing-files em {
+  margin-left: auto;
+  flex: none;
+  color: color-mix(in srgb, CanvasText 55%, transparent);
+  font-style: normal;
+}
+
+.hermod-warnings {
+  margin: 0;
+  padding-left: 16px;
+  color: color-mix(in srgb, #f5a524 78%, CanvasText 22%);
+  font-size: 10.5px;
+}
+
+.hermod-warnings code {
+  margin-right: 6px;
+}

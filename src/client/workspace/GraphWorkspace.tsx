@@ -112,6 +112,8 @@ export function GraphWorkspace({
   const [gateStage, setGateStage] = useState<CanvasStage | undefined>(undefined)
   const [firmwareBusy, setFirmwareBusy] = useState(false)
   const [firmwareError, setFirmwareError] = useState<string | undefined>(undefined)
+  const [manufacturingBusy, setManufacturingBusy] = useState(false)
+  const [manufacturingError, setManufacturingError] = useState<string | undefined>(undefined)
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false)
   const [decisionBusy, setDecisionBusy] = useState<string | undefined>(undefined)
   const [tabRequest, setTabRequest] = useState<
@@ -550,6 +552,28 @@ export function GraphWorkspace({
     }
   }
 
+  const runManufacturing = async (mode: 'generate' | 'check'): Promise<void> => {
+    if (canvas === undefined) return
+    setManufacturingBusy(true)
+    setManufacturingError(undefined)
+    try {
+      const outcome =
+        mode === 'generate'
+          ? await api.generateManufacturing(canvas.id, canvas.revision)
+          : await api.checkManufacturing(canvas.id, canvas.revision)
+      onCanvas(outcome.snapshot)
+      setNote(
+        outcome.check.passed
+          ? '制造包就绪。'
+          : `制造包未就绪：${outcome.check.errors[0]?.message ?? '存在错误。'}`,
+      )
+    } catch (failure) {
+      if (!(await handleConflict(failure))) setManufacturingError(failureMessage(failure))
+    } finally {
+      setManufacturingBusy(false)
+    }
+  }
+
   const runCheck = async (artifact: DrawingArtifact): Promise<void> => {
     if (canvas === undefined) return
     setDrawingBusy(artifact)
@@ -600,9 +624,16 @@ export function GraphWorkspace({
       }
       return
     }
+    if (command.type === 'generate-manufacturing') {
+      selectNode('node:artifact:manufacturing')
+      void runManufacturing('generate')
+      return
+    }
     if (command.type === 'generate-drawing') {
       selectNode(`node:artifact:${command.artifact}`)
-      if (command.artifact !== 'firmware') {
+      if (command.artifact === 'manufacturing') {
+        void runManufacturing('generate')
+      } else if (command.artifact !== 'firmware') {
         void generateOne(command.artifact, action.expectedRevision)
       }
       return
@@ -834,6 +865,18 @@ export function GraphWorkspace({
                     ...(firmwareError === undefined ? {} : { error: firmwareError }),
                     onSavePath: (path) => void applyContract({ firmwarePath: path }),
                     onRunCheck: () => void runFirmwareCheck(),
+                  }
+            }
+            manufacturing={
+              canvas === undefined
+                ? undefined
+                : {
+                    busy: manufacturingBusy,
+                    ...(manufacturingError === undefined
+                      ? {}
+                      : { error: manufacturingError }),
+                    onGenerate: () => void runManufacturing('generate'),
+                    onCheck: () => void runManufacturing('check'),
                   }
             }
           />

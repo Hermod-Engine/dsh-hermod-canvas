@@ -2,10 +2,11 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（M19-B1：模拟供应商报价）
+## 当前状态（M19-C：制造包）
 
 已实现：
 
+- 制造包（M19-C，已完成）：工程图固定产物新增「制造包」节点，Inspector 提供「制造包」标签：显示 Gerber/钻孔/坐标文件清单与体积，一键「生成制造包」调用 `canvas.manufacturing.generate`，「重新检查」调用 `canvas.manufacturing.check`；就绪检查以 `READY`/`BLOCKED` 徽标展示，错误与 BOM/DRC warning 分列。生成成功后自动重载工程图并聚焦制造包节点，`CANVAS_REVISION_CONFLICT` 仍走统一重载。真实 DSH 验证：夹具板生成 4 Gerber（含 Edge.Cuts）/1 钻孔/1 坐标行、共 3.3 KB，就绪 READY；删除一个 Gerber 后重新检查显示 `MANUFACTURING_FILE_MISSING`，无控制台错误。
 - 模拟供应商报价（M19-B1，已完成）：BOM 明细工具栏新增「模拟报价」场景下拉（正常/缺货/涨价/长交期/无报价）与「刷新报价」按钮，调用 `canvas.quotes.refresh` 把确定性模拟报价写入主选型并重算 BOM 风险，随后重新加载汇总。每次刷新都会采用返回的快照 revision，连续切换场景不再触发 `CANVAS_REVISION_CONFLICT`；若其他会话抢先写入，仍会重载权威快照并提示重试。报价区改为独立一行，窄 Inspector 下标签不再逐字折行。真实 DSH 验证：ESP32-S3 数量 1000，缺货返回 SIMULATED ¥22.12、库存不足+交期过长；正常返回 ¥18.43、风险清空；无报价返回「无报价」；全程无控制台错误。
 - 固件引脚一致性（M19-A2，已完成）：固件面板提示 `mcuRef` / `pins[]` 会与原理图交叉校验；manifest 区域显示 MCU 与引脚声明数，检查结果显示「引脚校验：x/y 匹配，n 网络不一致，m 缺失，u 个原理图引脚未声明」，错误码与逐条证据沿用现有错误/证据列表。真实 DSH 验证：`fw-pins-ok`（`mcuRef=R1`、`pin 1 → Net-(R1-Pad1)`）检查通过，`pinCheck` 1/1 匹配、1 个未声明引脚；切换到 `fw-pins-bad`（期望 `WRONG_NET`）返回 `FIRMWARE_PIN_NET_MISMATCH`，无控制台错误。
 - 跨域一致性门禁（M19-A，已完成）：`cross_domain` 门禁在契约字段齐全后检查设计树连接的端口方向、类型、电源电压与数据协议，并把契约峰值电流与已绑定电源容量对照。冲突不会静默放行，而是在画布决策区生成「跨域一致性冲突：CODE」卡片（`interfaces.<edgeId>`，4 个选项，`Critical` 热点）和逐边检查证据；选择选项只记录决策，需修改对应卡片选型/连接后重新运行门禁。真实 DSH 验证：`电源分配` 绑定 5.5 V TPS22918、`主控单元` 绑定 3.0–3.6 V ESP32-S3，门禁检查 7 条连接、17/18 项通过，`5v-out → power-in` 报 `INTERFACE_VOLTAGE_MISMATCH`，画布保持 `Draft`，生成 1 个决策节点与 1 个 `Critical` 热点，无控制台错误。
@@ -81,7 +82,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM 与模拟报价（连续刷新携带最新 revision）、选型绑定、图纸生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
+`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM 与模拟报价（连续刷新携带最新 revision）、制造包生成与重新检查、选型绑定、图纸生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁（34 个客户端测试）。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
 
 ## 本地挂载
 

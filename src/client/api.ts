@@ -599,7 +599,7 @@ export type DrawingArtifact =
   | 'mechanical-drawing'
   | 'bom'
 
-export type WorkspaceArtifactKind = DrawingArtifact | 'firmware'
+export type WorkspaceArtifactKind = DrawingArtifact | 'firmware' | 'manufacturing'
 
 export interface FirmwarePin {
   pin: string
@@ -678,6 +678,69 @@ export interface CanvasDrawingPreview {
   bytes: number
 }
 
+export interface ManufacturingFile {
+  name: string
+  path: string
+  bytes: number
+}
+
+export interface ManufacturingFiles {
+  gerber: {
+    directory: string
+    files: ManufacturingFile[]
+    fileCount: number
+    bytes: number
+    edgeCuts: boolean
+  }
+  drill: {
+    directory: string
+    files: ManufacturingFile[]
+    fileCount: number
+    bytes: number
+  }
+  position: {
+    path: string
+    bytes: number
+    rowCount: number
+    sideCounts: { top: number; bottom: number }
+  }
+}
+
+export interface ManufacturingIssue {
+  code: string
+  message: string
+}
+
+export interface ManufacturingCheckReport {
+  passed: boolean
+  checkedAt: string
+  libraryVersion: string
+  errors: ManufacturingIssue[]
+  warnings: ManufacturingIssue[]
+  totals: {
+    gerber: number
+    drill: number
+    positionRows: number
+    bytes: number
+  }
+}
+
+export interface ManufacturingRecord {
+  generatedAt: string
+  boardPath: string
+  tool: string
+  libraryVersion: string
+  files: ManufacturingFiles
+  totalBytes: number
+  check?: ManufacturingCheckReport
+}
+
+export interface CanvasManufacturingOutcome {
+  record: ManufacturingRecord
+  check: ManufacturingCheckReport
+  snapshot: CanvasSnapshot
+}
+
 export interface WorkspaceGateCheckRef {
   stage: CanvasStage
   check: string
@@ -714,6 +777,8 @@ export interface WorkspaceNode {
   drawing?: WorkspaceDrawingRecord
   /** Persisted firmware check report for the firmware artifact. */
   firmwareCheck?: FirmwareCheckReport
+  /** Persisted manufacturing package index for the manufacturing artifact. */
+  manufacturing?: ManufacturingRecord
   orphaned?: boolean
   derived?: boolean
   ports: DesignCardPort[]
@@ -753,6 +818,7 @@ export type WorkspaceActionCommand =
   | { type: 'select-card'; cardId: string; tab?: string }
   | { type: 'run-gate'; stage: CanvasStage }
   | { type: 'generate-drawing'; artifact: WorkspaceArtifactKind }
+  | { type: 'generate-manufacturing' }
   | { type: 'check-firmware' }
   | { type: 'open-debug'; caseId: string }
   | { type: 'review-bom'; mpn?: string }
@@ -930,6 +996,18 @@ export interface CanvasApi {
     expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<CanvasFirmwareOutcome>
+  /** Export Gerber/drill/position files and persist the manufacturing package. */
+  generateManufacturing(
+    canvasId: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasManufacturingOutcome>
+  /** Re-check the persisted manufacturing package against the files on disk. */
+  checkManufacturing(
+    canvasId: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasManufacturingOutcome>
   /** Aggregate selected parts and locked contract BOM rows. */
   bom(canvasId: string, signal?: AbortSignal): Promise<BomAggregate>
   /** Deterministic procurement completeness gate. */
@@ -1401,5 +1479,23 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
       artifact: DrawingArtifact,
       signal?: AbortSignal,
     ) => call<CanvasDrawingPreview>('drawings.preview', { canvasId, artifact }, signal),
+    generateManufacturing: (canvasId, expectedRevision, signal) =>
+      call<CanvasManufacturingOutcome>(
+        'manufacturing.generate',
+        {
+          canvasId,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    checkManufacturing: (canvasId, expectedRevision, signal) =>
+      call<CanvasManufacturingOutcome>(
+        'manufacturing.check',
+        {
+          canvasId,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
   }
 }

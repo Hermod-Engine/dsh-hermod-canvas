@@ -501,6 +501,7 @@ interface FakeRpc {
 function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE): FakeRpc {
   const calls: { endpoint: string; payload: unknown }[] = []
   const generatedDrawings: Record<string, Record<string, unknown>> = {}
+  let manufacturingRecord: Record<string, unknown> | undefined
   const rpc: ClientConnectionRpc = {
     call: async (
       _channel: string,
@@ -531,6 +532,14 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
               revision: canvas.revision,
               nodes: workspace.nodes.map((node) => {
                 const kind = (node as { artifactKind?: string }).artifactKind
+                if (kind === 'manufacturing' && manufacturingRecord !== undefined) {
+                  return {
+                    ...node,
+                    status: 'ready',
+                    generatedAt: manufacturingRecord.generatedAt,
+                    manufacturing: manufacturingRecord,
+                  }
+                }
                 const record = kind === undefined ? undefined : generatedDrawings[kind]
                 if (record === undefined) return node
                 return {
@@ -544,6 +553,58 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
           }
         case 'canvas.tree.propose':
           return { ok: true, value: { ...canvas, revision: canvas.revision + 1, tree: TREE } }
+        case 'canvas.manufacturing.generate':
+        case 'canvas.manufacturing.check': {
+          const check = {
+            passed: true,
+            checkedAt: NOW,
+            libraryVersion: 'hermod-manufacturing@0.1.0',
+            errors: [],
+            warnings: [],
+            totals: { gerber: 2, drill: 1, positionRows: 1, bytes: 28 },
+          }
+          const record = {
+            generatedAt: NOW,
+            boardPath: '/boards/board.kicad_pcb',
+            tool: 'thor_export_manufacturing',
+            libraryVersion: 'hermod-thor-export-manufacturing@0.1.0',
+            totalBytes: 28,
+            files: {
+              gerber: {
+                directory: '/tmp/gerber',
+                files: [
+                  { name: 'board-F_Cu.gtl', path: '/tmp/gerber/board-F_Cu.gtl', bytes: 4 },
+                  { name: 'board-Edge_Cuts.gm1', path: '/tmp/gerber/board-Edge_Cuts.gm1', bytes: 4 },
+                ],
+                fileCount: 2,
+                bytes: 8,
+                edgeCuts: true,
+              },
+              drill: {
+                directory: '/tmp/drill',
+                files: [{ name: 'board.drl', path: '/tmp/drill/board.drl', bytes: 3 }],
+                fileCount: 1,
+                bytes: 3,
+              },
+              position: {
+                path: '/tmp/position.csv',
+                bytes: 17,
+                rowCount: 1,
+                sideCounts: { top: 1, bottom: 0 },
+              },
+            },
+            check,
+          }
+          manufacturingRecord = record
+          return {
+            ok: true,
+            value: {
+              record,
+              check,
+              snapshot: { ...canvas, revision: canvas.revision + 1 },
+            },
+          }
+        }
         case 'canvas.selection.types':
           return {
             ok: true,
@@ -1696,6 +1757,76 @@ describe('Hermod canvas panel', () => {
     expect(
       fake.calls.find((call) => call.endpoint === 'canvas.firmware.check')?.payload,
     ).toMatchObject({ canvasId: 'cv_1' })
+  })
+
+  it('generates and re-checks a manufacturing package', async () => {
+    const manufacturingNode = {
+      id: 'node:artifact:manufacturing',
+      kind: 'artifact' as const,
+      layer: 3 as const,
+      title: '制造包',
+      artifactKind: 'manufacturing' as const,
+      status: 'planned' as const,
+      source: { field: 'boardPath', path: '/boards/board.kicad_pcb' },
+      ports: [],
+      badges: {
+        decisions: 0,
+        risks: { critical: 0, warning: 0, info: 0 },
+        evidence: { passed: 0, failed: 0 },
+        debugCases: 0,
+        upgrades: 0,
+        bomRisks: 0,
+      },
+      refs: { decisionIds: [], hotspotIds: [], gateChecks: [], debugCaseIds: [] },
+    }
+    const workspace = {
+      ...WORKSPACE,
+      nodes: [...WORKSPACE.nodes, manufacturingNode],
+    } as unknown as typeof WORKSPACE
+    const { view, fake } = await mountPanel(snapshot(), workspace)
+    await waitFor(() => {
+      expect(view.view.getByText('Hermod 设计画布')).toBeTruthy()
+    })
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(6)
+    })
+
+    const node = [...view.container.querySelectorAll('.hermod-graph-node')].find(
+      (entry) => entry.querySelector('strong')?.textContent === '制造包',
+    )
+    fireEvent.click(node!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    const tab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent === '制造包',
+    )
+    fireEvent.click(tab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-manufacturing-panel')?.textContent).toContain(
+        '尚无制造包记录',
+      )
+    })
+
+    fireEvent.click(view.view.getByText('生成制造包'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.manufacturing.generate',
+      )
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.manufacturing.generate')?.payload,
+    ).toMatchObject({ canvasId: 'cv_1', expectedRevision: 3 })
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('制造包就绪')
+    })
+
+    fireEvent.click(view.view.getByText('重新检查'))
+    await waitFor(() => {
+      expect(
+        fake.calls.filter((call) => call.endpoint === 'canvas.manufacturing.check'),
+      ).toHaveLength(1)
+    })
   })
 
   it('generates and previews a drawing from the artifact inspector', async () => {
