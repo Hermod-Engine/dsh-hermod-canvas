@@ -3731,3 +3731,32 @@
   margin: 0;
   padding-left: 16px;
 }
+
+.hermod-manufacturing-board-house {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px dashed color-mix(in srgb, CanvasText 18%, transparent);
+  font-size: 10.5px;
+}
+
+.hermod-manufacturing-board-house-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px 8px;
+}
+
+.hermod-manufacturing-board-house-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.hermod-manufacturing-board-house-controls input {
+  width: 72px;
+}

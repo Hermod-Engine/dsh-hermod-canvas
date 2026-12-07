@@ -669,6 +669,49 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
               snapshot: { ...canvas, revision: canvas.revision + 1 },
             },
           }
+        case 'canvas.manufacturing.quote':
+          return {
+            ok: true,
+            value: {
+              quote: {
+                supplier: 'SIMULATED_BOARD_HOUSE',
+                scenario: 'normal',
+                currency: 'CNY',
+                quantity: 5,
+                panelCount: 16,
+                boardWidthMm: 20,
+                boardHeightMm: 20,
+                areaMm2: 400,
+                unitPrice: 91.6,
+                totalPrice: 498,
+                leadTimeDays: 6,
+                retrievedAt: NOW,
+                libraryVersion: 'hermod-board-house@0.1.0',
+                note: '确定性模拟报价。',
+              },
+              snapshot: { ...canvas, revision: canvas.revision + 1 },
+            },
+          }
+        case 'canvas.manufacturing.order':
+          return {
+            ok: true,
+            value: {
+              order: {
+                orderId: 'SIM-0A1B2C3D',
+                supplier: 'SIMULATED_BOARD_HOUSE',
+                status: 'simulated',
+                currency: 'CNY',
+                quantity: 5,
+                totalPrice: 498,
+                leadTimeDays: 6,
+                submittedAt: NOW,
+                packageSha256: 'b'.repeat(64),
+                libraryVersion: 'hermod-board-house@0.1.0',
+                note: '模拟下单；未发送给任何板厂。',
+              },
+              snapshot: { ...canvas, revision: canvas.revision + 1 },
+            },
+          }
         case 'canvas.selection.types':
           return {
             ok: true,
@@ -1910,6 +1953,33 @@ describe('Hermod canvas panel', () => {
     ).toMatchObject({ canvasId: 'cv_1' })
     await waitFor(() => {
       expect(view.container.textContent).toContain('交付清单已生成')
+    })
+
+    const boardHouse = view.container.querySelector('.hermod-manufacturing-board-house')
+    expect(boardHouse?.textContent).toContain('不联网')
+    const quantity = boardHouse?.querySelector('input[type="number"]') as HTMLInputElement
+    fireEvent.change(quantity, { target: { value: '100' } })
+    fireEvent.click(view.view.getByText('模拟报价'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.manufacturing.quote')
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.manufacturing.quote')?.payload,
+    ).toMatchObject({ canvasId: 'cv_1', quantity: 100, scenario: 'normal' })
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('报价（模拟）')
+    })
+
+    fireEvent.click(view.view.getByText('模拟下单'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.manufacturing.order')
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.manufacturing.order')?.payload,
+    ).toMatchObject({ canvasId: 'cv_1' })
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('SIM-0A1B2C3D')
+      expect(view.container.textContent).toContain('未发送板厂')
     })
   })
 

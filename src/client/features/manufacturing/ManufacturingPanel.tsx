@@ -1,14 +1,34 @@
-import type { ManufacturingHandoff, WorkspaceNode } from '../../api.js'
+import { useState } from 'react'
+import type {
+  BoardHouseOrder,
+  BoardHouseQuote,
+  ManufacturingHandoff,
+  WorkspaceNode,
+} from '../../api.js'
+
+export type BoardQuoteScenario = 'normal' | 'express' | 'economy'
 
 export interface ManufacturingController {
   busy: boolean
   handoffBusy: boolean
+  quoteBusy: boolean
+  orderBusy: boolean
   error?: string
   handoff?: ManufacturingHandoff
+  quote?: BoardHouseQuote
+  order?: BoardHouseOrder
   onGenerate: () => void
   onCheck: () => void
   onHandoff: () => void
+  onQuote: (input: { quantity: number; scenario: BoardQuoteScenario }) => void
+  onOrder: () => void
 }
+
+const SCENARIOS: { id: BoardQuoteScenario; label: string }[] = [
+  { id: 'normal', label: '常规交期' },
+  { id: 'express', label: '加急' },
+  { id: 'economy', label: '经济' },
+]
 
 function formatTime(value: string): string {
   const date = new Date(value)
@@ -34,6 +54,11 @@ export function ManufacturingPanel({
   const record = node.manufacturing
   const check = record?.check
   const dfm = record?.dfm
+  const [scenario, setScenario] = useState<BoardQuoteScenario>('normal')
+  const [quantity, setQuantity] = useState('5')
+  const parsedQuantity = Math.max(1, Math.min(100_000, Math.floor(Number(quantity))))
+  const canQuote = check?.passed === true && Number.isFinite(parsedQuantity)
+  const canOrder = controller.quote !== undefined && check?.passed === true
 
   return (
     <section className="hermod-manufacturing-panel" aria-label="制造包">
@@ -187,6 +212,72 @@ export function ManufacturingPanel({
                   {controller.handoff.quantity} 片 · 仅保存在本机，尚未上传板厂。
                 </p>
               )}
+              <section className="hermod-manufacturing-board-house" aria-label="模拟板厂">
+                <strong>模拟板厂</strong>
+                <p className="hermod-tree-hint">
+                  使用确定性模拟数据估算价格与交期，不联网、不产生真实订单；接入真实板厂需配置凭证并显式授权上传。
+                </p>
+                <div className="hermod-manufacturing-board-house-controls">
+                  <label>
+                    场景
+                    <select
+                      value={scenario}
+                      disabled={controller.quoteBusy || controller.orderBusy}
+                      onChange={(event) =>
+                        setScenario(event.target.value as BoardQuoteScenario)
+                      }
+                    >
+                      {SCENARIOS.map((entry) => (
+                        <option key={entry.id} value={entry.id}>
+                          {entry.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    数量
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      value={quantity}
+                      disabled={controller.quoteBusy || controller.orderBusy}
+                      onChange={(event) => setQuantity(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="hermod-button"
+                    disabled={!canQuote || controller.quoteBusy || controller.orderBusy}
+                    onClick={() => controller.onQuote({ quantity: parsedQuantity, scenario })}
+                  >
+                    {controller.quoteBusy ? '报价中…' : '模拟报价'}
+                  </button>
+                  <button
+                    type="button"
+                    className="hermod-button hermod-button--primary"
+                    disabled={!canOrder || controller.orderBusy || controller.quoteBusy}
+                    onClick={controller.onOrder}
+                  >
+                    {controller.orderBusy ? '下单中…' : '模拟下单'}
+                  </button>
+                </div>
+                {controller.quote === undefined ? null : (
+                  <p className="hermod-tree-hint">
+                    报价（模拟）：{controller.quote.quantity} 片 · 单价 ¥
+                    {controller.quote.unitPrice} · 合计 ¥{controller.quote.totalPrice} ·{' '}
+                    {controller.quote.panelCount} 拼 · 交期 {controller.quote.leadTimeDays} 天 ·{' '}
+                    {formatTime(controller.quote.retrievedAt)}
+                  </p>
+                )}
+                {controller.order === undefined ? null : (
+                  <p className="hermod-tree-hint">
+                    订单（模拟）：{controller.order.orderId} · {controller.order.quantity} 片 · ¥
+                    {controller.order.totalPrice} · 包校验{' '}
+                    {controller.order.packageSha256.slice(0, 12)}… · 未发送板厂。
+                  </p>
+                )}
+              </section>
             </>
           )}
         </>

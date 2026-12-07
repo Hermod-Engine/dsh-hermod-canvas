@@ -5,6 +5,8 @@ import type {
   CanvasListItem,
   CanvasSnapshot,
   CanvasStage,
+  BoardHouseOrder,
+  BoardHouseQuote,
   DebugCase,
   DesignCardStatus,
   DesignEdgeKind,
@@ -117,6 +119,10 @@ export function GraphWorkspace({
   const [manufacturingError, setManufacturingError] = useState<string | undefined>(undefined)
   const [handoffBusy, setHandoffBusy] = useState(false)
   const [handoff, setHandoff] = useState<ManufacturingHandoff | undefined>(undefined)
+  const [quoteBusy, setQuoteBusy] = useState(false)
+  const [orderBusy, setOrderBusy] = useState(false)
+  const [boardQuote, setBoardQuote] = useState<BoardHouseQuote | undefined>(undefined)
+  const [boardOrder, setBoardOrder] = useState<BoardHouseOrder | undefined>(undefined)
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false)
   const [decisionBusy, setDecisionBusy] = useState<string | undefined>(undefined)
   const [tabRequest, setTabRequest] = useState<
@@ -194,6 +200,8 @@ export function GraphWorkspace({
     setFirmwareError(undefined)
     setManufacturingError(undefined)
     setHandoff(undefined)
+    setBoardQuote(undefined)
+    setBoardOrder(undefined)
   }, [canvas?.id])
 
   const messageOf = (failure: unknown): string =>
@@ -597,6 +605,44 @@ export function GraphWorkspace({
     }
   }
 
+  const runBoardQuote = async (input: {
+    quantity: number
+    scenario: 'normal' | 'express' | 'economy'
+  }): Promise<void> => {
+    if (canvas === undefined) return
+    setQuoteBusy(true)
+    setManufacturingError(undefined)
+    try {
+      const outcome = await api.manufacturingQuote(canvas.id, input, canvas.revision)
+      onCanvas(outcome.snapshot)
+      setBoardQuote(outcome.quote)
+      setBoardOrder(undefined)
+      setNote(
+        `模拟板厂报价：${outcome.quote.quantity} 片 ¥${outcome.quote.totalPrice}（${outcome.quote.leadTimeDays} 天，未联网）。`,
+      )
+    } catch (failure) {
+      if (!(await handleConflict(failure))) setManufacturingError(failureMessage(failure))
+    } finally {
+      setQuoteBusy(false)
+    }
+  }
+
+  const runBoardOrder = async (): Promise<void> => {
+    if (canvas === undefined) return
+    setOrderBusy(true)
+    setManufacturingError(undefined)
+    try {
+      const outcome = await api.manufacturingOrder(canvas.id, canvas.revision)
+      onCanvas(outcome.snapshot)
+      setBoardOrder(outcome.order)
+      setNote(`模拟下单 ${outcome.order.orderId}：未发送给任何板厂。`)
+    } catch (failure) {
+      if (!(await handleConflict(failure))) setManufacturingError(failureMessage(failure))
+    } finally {
+      setOrderBusy(false)
+    }
+  }
+
   const runCheck = async (artifact: DrawingArtifact): Promise<void> => {
     if (canvas === undefined) return
     setDrawingBusy(artifact)
@@ -896,13 +942,19 @@ export function GraphWorkspace({
                 : {
                     busy: manufacturingBusy,
                     handoffBusy,
+                    quoteBusy,
+                    orderBusy,
                     ...(manufacturingError === undefined
                       ? {}
                       : { error: manufacturingError }),
                     ...(handoff === undefined ? {} : { handoff }),
+                    ...(boardQuote === undefined ? {} : { quote: boardQuote }),
+                    ...(boardOrder === undefined ? {} : { order: boardOrder }),
                     onGenerate: () => void runManufacturing('generate'),
                     onCheck: () => void runManufacturing('check'),
                     onHandoff: () => void runHandoff(),
+                    onQuote: (input) => void runBoardQuote(input),
+                    onOrder: () => void runBoardOrder(),
                   }
             }
           />

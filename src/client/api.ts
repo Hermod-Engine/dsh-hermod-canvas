@@ -825,6 +825,49 @@ export interface CanvasManufacturingHandoffOutcome {
   snapshot: CanvasSnapshot
 }
 
+/** Deterministic simulated board-house quote; never contacts a real supplier. */
+export interface BoardHouseQuote {
+  supplier: string
+  scenario: 'normal' | 'express' | 'economy'
+  currency: 'CNY'
+  quantity: number
+  panelCount: number
+  boardWidthMm: number
+  boardHeightMm: number
+  areaMm2: number
+  unitPrice: number
+  totalPrice: number
+  leadTimeDays: number
+  retrievedAt: string
+  libraryVersion: string
+  note: string
+}
+
+/** Simulated order receipt; nothing is sent to a board house. */
+export interface BoardHouseOrder {
+  orderId: string
+  supplier: string
+  status: 'simulated'
+  currency: 'CNY'
+  quantity: number
+  totalPrice: number
+  leadTimeDays: number
+  submittedAt: string
+  packageSha256: string
+  libraryVersion: string
+  note: string
+}
+
+export interface CanvasBoardHouseQuoteOutcome {
+  quote: BoardHouseQuote
+  snapshot: CanvasSnapshot
+}
+
+export interface CanvasBoardHouseOrderOutcome {
+  order: BoardHouseOrder
+  snapshot: CanvasSnapshot
+}
+
 export interface WorkspaceGateCheckRef {
   stage: CanvasStage
   check: string
@@ -1098,6 +1141,19 @@ export interface CanvasApi {
     expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<CanvasManufacturingHandoffOutcome>
+  /** Quote the ready manufacturing package against a simulated board house. */
+  manufacturingQuote(
+    canvasId: string,
+    input: { quantity?: number; scenario?: 'normal' | 'express' | 'economy' },
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasBoardHouseQuoteOutcome>
+  /** Place a simulated order for the ready package; never uploads. */
+  manufacturingOrder(
+    canvasId: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasBoardHouseOrderOutcome>
   /** Aggregate selected parts and locked contract BOM rows. */
   bom(canvasId: string, signal?: AbortSignal): Promise<BomAggregate>
   /** Deterministic procurement completeness gate. */
@@ -1590,6 +1646,26 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
     manufacturingHandoff: (canvasId, expectedRevision, signal) =>
       call<CanvasManufacturingHandoffOutcome>(
         'manufacturing.handoff',
+        {
+          canvasId,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    manufacturingQuote: (canvasId, input, expectedRevision, signal) =>
+      call<CanvasBoardHouseQuoteOutcome>(
+        'manufacturing.quote',
+        {
+          canvasId,
+          ...(input.quantity === undefined ? {} : { quantity: input.quantity }),
+          ...(input.scenario === undefined ? {} : { scenario: input.scenario }),
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    manufacturingOrder: (canvasId, expectedRevision, signal) =>
+      call<CanvasBoardHouseOrderOutcome>(
+        'manufacturing.order',
         {
           canvasId,
           ...(expectedRevision === undefined ? {} : { expectedRevision }),
