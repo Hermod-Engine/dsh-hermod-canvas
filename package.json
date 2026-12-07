@@ -1,6 +1,7 @@
 {
   "name": "dsh-hermod-canvas",
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "description": "Hermod design canvas: stage rail, requirement form, drag-and-drop sourcing, CCS decisions, and proposal revision input for the DSH Web UI.",
   "type": "module",
   "main": "lib/index.js",
