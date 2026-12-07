@@ -274,6 +274,27 @@ export function HermodCanvas(
     )
   }
 
+  const undoSelectionReview = (cardId: string, decisionId: string): void => {
+    if (canvas === undefined) return
+    setSelectionBusy(true)
+    void (async () => {
+      try {
+        const outcome = await api.undoSelectionReview(
+          canvas.id,
+          cardId,
+          decisionId,
+          canvas.revision,
+        )
+        applyCanvas(outcome.snapshot)
+        setNote(`已撤销选型复核切换，恢复主选型 ${outcome.restoredMpn}。`)
+      } catch (failure) {
+        setError(failureMessage(failure))
+      } finally {
+        setSelectionBusy(false)
+      }
+    })()
+  }
+
   const reportDebug = (symptom: string): void => {
     if (canvas === undefined) return
     void (async () => {
@@ -407,6 +428,8 @@ export function HermodCanvas(
           onLock: (cardId, locked) => setSelectionLock(cardId, locked),
           onConstraints: (cardId, constraints) =>
             setSelectionConstraints(cardId, constraints),
+          onUndoReview: (cardId, decisionId) =>
+            undoSelectionReview(cardId, decisionId),
         }}
         debug={{
           upgradesByCase,

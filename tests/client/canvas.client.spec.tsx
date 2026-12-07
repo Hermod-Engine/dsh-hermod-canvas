@@ -900,6 +900,20 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
         case 'canvas.selection.constraints':
         case 'canvas.tree.card.selection-type':
           return { ok: true, value: canvas }
+        case 'canvas.selection.reviews':
+          return { ok: true, value: { canvasId: canvas.id, revision: canvas.revision, cards: [], pendingCount: 0 } }
+        case 'canvas.selection.review.batch':
+          return { ok: true, value: { snapshot: { ...canvas, revision: canvas.revision + 1 }, resolved: [] } }
+        case 'canvas.selection.review.undo':
+          return {
+            ok: true,
+            value: {
+              snapshot: { ...canvas, revision: canvas.revision + 1 },
+              cardId: (payload as { cardId?: string }).cardId ?? 'dc_mcu',
+              decisionId: (payload as { decisionId?: string }).decisionId ?? 'dn_review',
+              restoredMpn: 'ESP32-S3-WROOM-1-N8R8',
+            },
+          }
         case 'canvas.firmware.check':
           return {
             ok: true,
@@ -1476,6 +1490,136 @@ describe('Hermod canvas panel', () => {
       nodeId: 'dn_review',
       resolution: { optionId: 'switch:TPS2595' },
     })
+  })
+
+  it('shows selection review history and undoes the latest switch', async () => {
+    const workspace = {
+      ...WORKSPACE,
+      nodes: WORKSPACE.nodes.map((node) =>
+        node.id === 'node:card:dc_mcu'
+          ? {
+              ...node,
+              missingSelection: undefined,
+              selection: {
+                candidateId: 'cand_rp2040',
+                mpn: 'RP2040',
+                manufacturer: 'Raspberry Pi',
+                selectionType: 'compute.mcu',
+                source: 'lcsc',
+                quantity: 1,
+                locked: false,
+                offers: [],
+                evidence: [],
+                boundAt: NOW,
+              },
+              alternates: [
+                {
+                  candidateId: 'cand_esp32',
+                  mpn: 'ESP32-S3-WROOM-1-N8R8',
+                  manufacturer: 'Espressif',
+                  selectionType: 'compute.mcu',
+                  source: 'lcsc',
+                  reason: '原主选型',
+                  addedAt: NOW,
+                },
+              ],
+              selectionReviews: [
+                {
+                  decisionId: 'dn_review',
+                  cardId: 'dc_mcu',
+                  choice: 'switch' as const,
+                  previousMpn: 'ESP32-S3-WROOM-1-N8R8',
+                  selectedMpn: 'RP2040',
+                  reviewedAt: NOW,
+                },
+              ],
+            }
+          : node,
+      ),
+    } as typeof WORKSPACE
+    const { view, fake } = await mountPanel(snapshot(), workspace)
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+    fireEvent.click(
+      view.container.querySelector('.hermod-graph-node[data-node-id="node:card:dc_mcu"]')!,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    const selectionTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent === '选型',
+    )
+    fireEvent.click(selectionTab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-selection-history')?.textContent).toContain(
+        'ESP32-S3-WROOM-1-N8R8 → RP2040',
+      )
+    })
+    fireEvent.click(view.view.getByText('撤销切换'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.selection.review.undo',
+      )
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.selection.review.undo')?.payload,
+    ).toMatchObject({
+      canvasId: 'cv_1',
+      cardId: 'dc_mcu',
+      decisionId: 'dn_review',
+    })
+  })
+
+  it('batch-defers pending selection reviews from the dock', async () => {
+    const reviewNode = (nodeId: string, cardId: string, cardTitle: string) => ({
+      id: nodeId,
+      field: `selection-review.${cardId}`,
+      title: `选型复核：${cardTitle}`,
+      evidence: '升级已纳入；存在替代料。',
+      options: [
+        {
+          id: 'keep',
+          label: '保留',
+          description: '保留主选型。',
+          cost: 'low' as const,
+          risk: 'low' as const,
+          downstream: [],
+        },
+        {
+          id: 'defer',
+          label: '暂缓',
+          description: '暂缓复核。',
+          cost: 'low' as const,
+          risk: 'medium' as const,
+          downstream: [],
+        },
+      ],
+      allowFreeText: true,
+      createdAt: NOW,
+    })
+    const { view, fake } = await mountPanel(
+      snapshot({
+        decisionNodes: [
+          reviewNode('dn_review_a', 'dc_mcu', '主控单元'),
+          reviewNode('dn_review_b', 'dc_power', '供电与能源'),
+        ],
+      }),
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-review-batch')?.textContent).toContain(
+        '2 项待处理',
+      )
+    })
+    fireEvent.click(view.view.getByText('全部暂缓'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.selection.review.batch',
+      )
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.selection.review.batch')?.payload,
+    ).toMatchObject({ canvasId: 'cv_1', action: 'defer' })
   })
 
   it('shows gate evidence and locates the schematic from the graph', async () => {

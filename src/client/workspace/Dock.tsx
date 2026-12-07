@@ -6,6 +6,13 @@ export interface DrawingTask {
   error?: string
 }
 
+export interface PendingSelectionReview {
+  nodeId: string
+  cardId: string
+  cardTitle: string
+  title: string
+}
+
 export const DRAWING_ORDER: readonly DrawingArtifact[] = [
   'schematic',
   'pcb',
@@ -36,6 +43,10 @@ export function Dock({
   onRunAll,
   onRetry,
   onSelect,
+  reviewQueue,
+  reviewBusy,
+  reviewError,
+  onReviewBatch,
 }: {
   tasks: DrawingTask[]
   batchBusy: boolean
@@ -43,9 +54,48 @@ export function Dock({
   onRunAll: () => void
   onRetry: (artifact: DrawingArtifact) => void
   onSelect: (artifact: DrawingArtifact) => void
+  reviewQueue: PendingSelectionReview[]
+  reviewBusy: 'keep' | 'defer' | undefined
+  reviewError: string | undefined
+  onReviewBatch: (action: 'keep' | 'defer') => void
 }) {
   return (
     <section className="hermod-dock" aria-label="图纸任务">
+      {reviewQueue.length === 0 ? null : (
+        <section className="hermod-review-batch" aria-label="选型复核队列">
+          <header>
+            <strong>选型复核</strong>
+            <span className="hermod-dock-hint">
+              {reviewQueue.length} 项待处理；切换替代料需逐卡决策。
+            </span>
+            <button
+              type="button"
+              className="hermod-button"
+              disabled={reviewBusy !== undefined}
+              onClick={() => onReviewBatch('keep')}
+            >
+              {reviewBusy === 'keep' ? '处理中…' : '全部保留'}
+            </button>
+            <button
+              type="button"
+              className="hermod-button hermod-button--ghost"
+              disabled={reviewBusy !== undefined}
+              onClick={() => onReviewBatch('defer')}
+            >
+              {reviewBusy === 'defer' ? '处理中…' : '全部暂缓'}
+            </button>
+          </header>
+          {reviewError === undefined ? null : <p className="hermod-banner">{reviewError}</p>}
+          <ul>
+            {reviewQueue.map((entry) => (
+              <li key={entry.nodeId}>
+                <strong>{entry.cardTitle}</strong>
+                <span>{entry.title}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <header>
         <strong>图纸任务</strong>
         <span className="hermod-dock-hint">

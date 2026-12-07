@@ -320,6 +320,60 @@ export interface DesignAlternate {
   addedAt: string
 }
 
+export type SelectionReviewChoice = 'keep' | 'switch' | 'defer' | 'custom' | 'undo'
+
+/** One persisted selection-review entry on a card contract. */
+export interface SelectionReviewRecord {
+  decisionId: string
+  cardId: string
+  choice: SelectionReviewChoice
+  previousMpn?: string
+  selectedMpn?: string
+  note?: string
+  undoesDecisionId?: string
+  reviewedAt: string
+}
+
+export interface SelectionReviewPending {
+  nodeId: string
+  cardId: string
+  cardTitle: string
+  title: string
+}
+
+export interface SelectionReviewCardView {
+  cardId: string
+  cardTitle: string
+  currentMpn?: string
+  locked: boolean
+  reviews: SelectionReviewRecord[]
+  pending: SelectionReviewPending[]
+  undoable?: {
+    decisionId: string
+    previousMpn: string
+    selectedMpn: string
+  }
+}
+
+export interface SelectionReviewsOutcome {
+  canvasId: string
+  revision: number
+  cards: SelectionReviewCardView[]
+  pendingCount: number
+}
+
+export interface SelectionReviewBatchOutcome {
+  snapshot: CanvasSnapshot
+  resolved: { nodeId: string; cardId: string }[]
+}
+
+export interface SelectionReviewUndoOutcome {
+  snapshot: CanvasSnapshot
+  cardId: string
+  decisionId: string
+  restoredMpn: string
+}
+
 export interface SelectionTypeSpec {
   id: string
   label: string
@@ -918,6 +972,7 @@ export interface WorkspaceNode {
   selection?: DesignSelection
   alternates?: DesignAlternate[]
   selectionConstraints?: SelectionConstraint[]
+  selectionReviews?: SelectionReviewRecord[]
   missingSelection?: boolean
   badges: WorkspaceBadges
   refs: {
@@ -1118,6 +1173,26 @@ export interface CanvasApi {
     expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<CanvasSnapshot>
+  /** Read-only selection-review history plus unresolved review nodes. */
+  selectionReviews(
+    canvasId: string,
+    signal?: AbortSignal,
+  ): Promise<SelectionReviewsOutcome>
+  /** Resolve many pending reviews with the same keep/defer action. */
+  batchSelectionReviews(
+    canvasId: string,
+    action: 'keep' | 'defer',
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<SelectionReviewBatchOutcome>
+  /** Undo the latest (or named) switch on one card. */
+  undoSelectionReview(
+    canvasId: string,
+    cardId: string,
+    decisionId?: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<SelectionReviewUndoOutcome>
   firmwareCheck(
     canvasId: string,
     expectedRevision?: number,
@@ -1408,6 +1483,29 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
           canvasId,
           cardId,
           constraints,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    selectionReviews: (canvasId, signal) =>
+      call('selection.reviews', { canvasId }, signal),
+    batchSelectionReviews: (canvasId, action, expectedRevision, signal) =>
+      call(
+        'selection.review.batch',
+        {
+          canvasId,
+          action,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    undoSelectionReview: (canvasId, cardId, decisionId, expectedRevision, signal) =>
+      call(
+        'selection.review.undo',
+        {
+          canvasId,
+          cardId,
+          ...(decisionId === undefined ? {} : { decisionId }),
           ...(expectedRevision === undefined ? {} : { expectedRevision }),
         },
         signal,

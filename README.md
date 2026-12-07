@@ -2,11 +2,12 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（M20-A：升级后的选型复核闭环）
+## 当前状态（M20-B：选型复核的批量、撤销与历史）
 
 已实现：
 
 - 选型复核（M20-A，已完成）：升级 apply 后若卡片已有替代料，决策区自动出现「选型复核」卡片，选项为保留主选型、切换替代料（主选型锁定时不显示）与暂缓；切换由 Heimdall 复用硬约束校验，解答后显示「已保留现选型 / 已切换为 … / 已暂缓复核（记录 Warning 热点）」。复核节点作为最高优先级「下一动作」出现，点击直接打开卡片决策标签。真实 DSH 验证：主控单元 ESP32→RP2040 切换成功（revision 13，原主选型回到替代料）；另一画布点击「暂缓选型复核」后契约写入 `selectionReviews`、Warning 热点 +1，UI 显示结果与提示，无控制台错误。
+- 复核批量、撤销与历史（M20-B，已完成）：Dock 新增「选型复核」队列，显示全部待处理复核并提供「全部保留 / 全部暂缓」；切换替代料必须逐卡处理。选型面板新增「选型复核历史」，按时间倒序显示保留、切换、暂缓、自由方案与撤销记录；最近一次仍对应当前主选型的切换提供「撤销切换」，主选型锁定时禁用并提示解锁。撤销成功后主选型与替代料互换，历史追加 undo 记录。真实 DSH 验证：两卡待复核点击「全部暂缓」后队列消失、契约写入 2 条 defer、Warning 热点 2 个；另一画布点击「撤销切换」后主选型恢复 ESP32-S3、历史显示「撤销切换：ESP32-S3-WROOM-1-N8R8」，无控制台错误。
 - 模拟板厂（M19-E，已完成）：制造包 Inspector 新增「模拟板厂」区块，提供 `normal`/`express`/`economy` 场景、数量输入、「模拟报价」与「模拟下单」按钮；报价显示数量、单价、合计、拼板数与交期，回执显示订单号、金额、包校验前缀。区块明确标注「不联网、不产生真实订单」，下单按钮仅在就绪且已报价时可用。订单与报价均写入契约并经统一 CAS 重载。真实 DSH 验证：20×20 mm 就绪包报价 100 片加急 ¥225.15/片、合计 ¥22569、2 天；下单返回 `SIM-700A6966` 且持久化；空画布报价与未报价下单分别返回 `CANVAS_MANUFACTURING_NOT_READY`；UI 经济场景报价 5 片 ¥661.6/11 天并成功下单 `SIM-4485C0D7`，无控制台错误。
 - DFM 与交付清单（M19-D，已完成）：制造包 Inspector 新增「DFM 预检」区块（板框尺寸/闭合、拼板片数与利用率、阻抗规则通过数），并在就绪时提供「生成交付清单」按钮；生成后显示文件数/总字节/数量与「仅保存在本机，尚未上传板厂」。DFM 失败的错误会出现在就绪错误列表并阻止交付清单。真实 DSH 验证：20×20 mm 板框闭合、4×4=16 片/64%、53.52 Ω 规则通过；交付清单 7 个文件/4319 B/SHA-256；将目标改为 75 Ω 后 DFM 失败、节点 BLOCKED、交付清单接口返回 `CANVAS_MANUFACTURING_NOT_READY`，无控制台错误。
 - 制造包（M19-C，已完成）：工程图固定产物新增「制造包」节点，Inspector 提供「制造包」标签：显示 Gerber/钻孔/坐标文件清单与体积，一键「生成制造包」调用 `canvas.manufacturing.generate`，「重新检查」调用 `canvas.manufacturing.check`；就绪检查以 `READY`/`BLOCKED` 徽标展示，错误与 BOM/DRC warning 分列。生成成功后自动重载工程图并聚焦制造包节点，`CANVAS_REVISION_CONFLICT` 仍走统一重载。真实 DSH 验证：夹具板生成 4 Gerber（含 Edge.Cuts）/1 钻孔/1 坐标行、共 3.3 KB，就绪 READY；删除一个 Gerber 后重新检查显示 `MANUFACTURING_FILE_MISSING`，无控制台错误。
@@ -85,7 +86,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM 与模拟报价（连续刷新携带最新 revision）、制造包生成与重新检查、DFM 展示与交付清单、模拟板厂报价与下单、选型绑定、选型复核、图纸生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁（35 个客户端测试）。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
+`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM 与模拟报价（连续刷新携带最新 revision）、制造包生成与重新检查、DFM 展示与交付清单、模拟板厂报价与下单、选型绑定、选型复核、批量复核、撤销切换、图纸生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁（37 个客户端测试）。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
 
 ## 本地挂载
 

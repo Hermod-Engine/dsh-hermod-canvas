@@ -25,7 +25,7 @@ import { HistoryPanel } from './HistoryPanel.js'
 import type { WorkspaceSearchHit } from '../graph/search.js'
 import { Navigator } from './Navigator.js'
 import { Inspector } from './Inspector.js'
-import { Dock, DRAWING_ORDER, type DrawingTask } from './Dock.js'
+import { Dock, DRAWING_ORDER, type DrawingTask, type PendingSelectionReview } from './Dock.js'
 import type { SelectionController } from '../features/selection/SelectionPanel.js'
 import type { DebugController } from '../features/debug/DebugPanel.js'
 import type { EvidenceController } from '../features/evidence/EvidencePanel.js'
@@ -125,6 +125,8 @@ export function GraphWorkspace({
   const [boardOrder, setBoardOrder] = useState<BoardHouseOrder | undefined>(undefined)
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false)
   const [decisionBusy, setDecisionBusy] = useState<string | undefined>(undefined)
+  const [reviewBusy, setReviewBusy] = useState<'keep' | 'defer' | undefined>(undefined)
+  const [reviewError, setReviewError] = useState<string | undefined>(undefined)
   const [tabRequest, setTabRequest] = useState<
     { tab: InspectorTab; nonce: number } | undefined
   >(undefined)
@@ -228,6 +230,28 @@ export function GraphWorkspace({
       }
     }
     return true
+  }
+
+  const runReviewBatch = async (action: 'keep' | 'defer'): Promise<void> => {
+    if (canvas === undefined) return
+    setReviewBusy(action)
+    setReviewError(undefined)
+    try {
+      const outcome = await api.batchSelectionReviews(
+        canvas.id,
+        action,
+        canvas.revision,
+      )
+      onCanvas(outcome.snapshot)
+      setNote(
+        `已批量${action === 'keep' ? '保留' : '暂缓'} ${outcome.resolved.length} 项选型复核。`,
+      )
+    } catch (failure) {
+      const conflict = await handleConflict(failure)
+      if (!conflict) setReviewError(failureMessage(failure))
+    } finally {
+      setReviewBusy(undefined)
+    }
   }
 
   const filtered = useMemo(
@@ -364,6 +388,26 @@ export function GraphWorkspace({
             ) => void answerDecision(nodeId, resolution),
           },
         }
+
+  const pendingReviews: PendingSelectionReview[] =
+    canvas === undefined
+      ? []
+      : (canvas.decisionNodes ?? [])
+          .filter(
+            (node) =>
+              node.field.startsWith('selection-review.') && node.resolution === undefined,
+          )
+          .map((node) => {
+            const cardId = node.field.slice('selection-review.'.length)
+            return {
+              nodeId: node.id,
+              cardId,
+              cardTitle:
+                projection?.nodes.find((entry) => entry.cardId === cardId)?.title ??
+                cardId,
+              title: node.title,
+            }
+          })
 
   const applyContract = async (patch: Record<string, unknown>): Promise<void> => {
     if (canvas === undefined) return
@@ -859,6 +903,10 @@ export function GraphWorkspace({
               onRunAll={() => void runAllDrawings()}
               onRetry={(artifact) => void generateOne(artifact)}
               onSelect={(artifact) => selectNode(`node:artifact:${artifact}`)}
+              reviewQueue={pendingReviews}
+              reviewBusy={reviewBusy}
+              reviewError={reviewError}
+              onReviewBatch={(action) => void runReviewBatch(action)}
             />
             <section className="hermod-revision-bar" aria-label="修改提案">
               <input

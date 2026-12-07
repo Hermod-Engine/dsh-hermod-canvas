@@ -3760,3 +3760,83 @@
 .hermod-manufacturing-board-house-controls input {
   width: 72px;
 }
+
+.hermod-selection-history {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, CanvasText 16%, transparent);
+}
+
+.hermod-selection-history > header,
+.hermod-review-batch > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hermod-selection-history > header strong,
+.hermod-review-batch > header strong {
+  font-size: 11px;
+}
+
+.hermod-selection-history ul,
+.hermod-review-batch ul {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hermod-selection-history li,
+.hermod-review-batch li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: color-mix(in srgb, CanvasText 4%, transparent);
+  font-size: 10.5px;
+}
+
+.hermod-selection-history li[data-choice='switch'] {
+  border-left: 2px solid color-mix(in srgb, #e0a63a 70%, transparent);
+}
+
+.hermod-selection-history li[data-choice='undo'] {
+  border-left: 2px solid color-mix(in srgb, #4f9dde 70%, transparent);
+}
+
+.hermod-selection-history li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.hermod-selection-history li span,
+.hermod-selection-history li em {
+  color: color-mix(in srgb, CanvasText 62%, transparent);
+  font-style: normal;
+  font-size: 9.5px;
+}
+
+.hermod-review-batch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px dashed color-mix(in srgb, CanvasText 16%, transparent);
+}
+
+.hermod-review-batch li strong {
+  font-size: 10.5px;
+}
+
+.hermod-review-batch li span {
+  color: color-mix(in srgb, CanvasText 62%, transparent);
+  font-size: 9.5px;
+}
