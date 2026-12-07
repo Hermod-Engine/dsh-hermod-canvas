@@ -4,6 +4,7 @@ import type {
   BomCompleteness,
   BomExport,
   CanvasDrawingPreview,
+  CanvasQuoteOutcome,
   CanvasStage,
   DrawingArtifact,
   GateReport,
@@ -156,6 +157,7 @@ export function Inspector({
         load: () => Promise<BomAggregate>
         check: () => Promise<BomCompleteness>
         exportCsv: () => Promise<BomExport>
+        refreshQuotes: (scenario: string) => Promise<CanvasQuoteOutcome>
         onSelectCard: (cardId: string) => void
       }
     | undefined
@@ -416,6 +418,7 @@ export function Inspector({
           load={bom.load}
           check={bom.check}
           exportCsv={bom.exportCsv}
+          refreshQuotes={bom.refreshQuotes}
           onSelectCard={bom.onSelectCard}
         />
       ) : canDebug && tab === 'debug' && debug !== undefined ? (

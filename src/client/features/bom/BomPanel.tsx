@@ -1,6 +1,19 @@
 import { useEffect, useState } from 'react'
-import type { BomAggregate, BomCompleteness, BomExport } from '../../api.js'
+import type {
+  BomAggregate,
+  BomCompleteness,
+  BomExport,
+  CanvasQuoteOutcome,
+} from '../../api.js'
 import { downloadText } from '../../download.js'
+
+const QUOTE_SCENARIOS = [
+  { id: 'normal', label: '正常' },
+  { id: 'shortage', label: '缺货' },
+  { id: 'price-spike', label: '涨价' },
+  { id: 'long-lead', label: '长交期' },
+  { id: 'no-offer', label: '无报价' },
+] as const
 
 const BOM_RISK_LABELS: Record<string, string> = {
   NO_OFFER: '无报价',
@@ -14,17 +27,22 @@ export function BomPanel({
   load,
   check,
   exportCsv,
+  refreshQuotes,
   onSelectCard,
 }: {
   load: () => Promise<BomAggregate>
   check: () => Promise<BomCompleteness>
   exportCsv: () => Promise<BomExport>
+  refreshQuotes: (scenario: string) => Promise<CanvasQuoteOutcome>
   onSelectCard: (cardId: string) => void
 }) {
   const [bom, setBom] = useState<BomAggregate | undefined>(undefined)
   const [bomCheck, setBomCheck] = useState<BomCompleteness | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [exportBusy, setExportBusy] = useState(false)
+  const [quoteBusy, setQuoteBusy] = useState(false)
+  const [scenario, setScenario] = useState<string>('normal')
+  const [quoteNote, setQuoteNote] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
 
   useEffect(() => {
@@ -77,10 +95,55 @@ export function BomPanel({
       .finally(() => setExportBusy(false))
   }
 
+  const runQuotes = (): void => {
+    setQuoteBusy(true)
+    setError(undefined)
+    setBomCheck(undefined)
+    void refreshQuotes(scenario)
+      .then(async (outcome) => {
+        const value = await load()
+        setBom(value)
+        const label =
+          QUOTE_SCENARIOS.find((entry) => entry.id === outcome.scenario)?.label ??
+          outcome.scenario
+        setQuoteNote(
+          `模拟报价已刷新：${outcome.supplier} · ${label} · ${outcome.quotes.length} 个选型。`,
+        )
+      })
+      .catch((failure: unknown) =>
+        setError(failure instanceof Error ? failure.message : String(failure)),
+      )
+      .finally(() => setQuoteBusy(false))
+  }
+
   return (
     <section className="hermod-bom-panel hermod-bom" aria-label="BOM 汇总">
       <header>
         <strong>BOM 汇总</strong>
+        <div className="hermod-bom-quotes">
+          <label>
+            <span>模拟报价</span>
+            <select
+              aria-label="模拟报价场景"
+              value={scenario}
+              onChange={(event) => setScenario(event.target.value)}
+            >
+              {QUOTE_SCENARIOS.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="hermod-button"
+            disabled={quoteBusy || bom === undefined}
+            onClick={runQuotes}
+          >
+            {quoteBusy ? '刷新中…' : '刷新报价'}
+          </button>
+        </div>
         <div className="hermod-bom-actions">
           <button
             type="button"
@@ -96,6 +159,7 @@ export function BomPanel({
         </div>
       </header>
       {error === undefined ? null : <p className="hermod-form-error">{error}</p>}
+      {quoteNote === undefined ? null : <p className="hermod-tree-hint">{quoteNote}</p>}
       {bom === undefined ? (
         <p className="hermod-tree-hint">{busy ? '正在汇总…' : '暂无 BOM 数据。'}</p>
       ) : (

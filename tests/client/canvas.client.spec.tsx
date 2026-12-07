@@ -593,6 +593,37 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
               csv: '"MPN"\n"ESP32-S3-WROOM-1-N8R8"\n',
             },
           }
+        case 'canvas.quotes.refresh': {
+          const scenario = (payload as { scenario?: string }).scenario ?? 'normal'
+          return {
+            ok: true,
+            value: {
+              snapshot: { ...canvas, revision: canvas.revision + 1 },
+              supplier: 'SIMULATED',
+              scenario,
+              retrievedAt: NOW,
+              quotes: [
+                {
+                  cardId: 'card_mcu',
+                  mpn: 'ESP32-S3-WROOM-1-N8R8',
+                  quantity: 1,
+                  offers: [
+                    {
+                      supplier: 'SIMULATED',
+                      sku: 'SIM-TEST',
+                      stock: scenario === 'shortage' ? 1 : 5000,
+                      moq: 1,
+                      leadTimeDays: scenario === 'shortage' ? 45 : 5,
+                      unitPrice: 10,
+                      currency: 'CNY',
+                      retrievedAt: NOW,
+                    },
+                  ],
+                },
+              ],
+            },
+          }
+        }
         case 'canvas.bom.completeness':
           return {
             ok: true,
@@ -1332,6 +1363,42 @@ describe('Hermod canvas panel', () => {
     expect(
       fake.calls.find((call) => call.endpoint === 'canvas.bom.export')?.payload,
     ).toMatchObject({ canvasId: 'cv_1' })
+
+    fireEvent.change(view.view.getByLabelText('模拟报价场景'), {
+      target: { value: 'shortage' },
+    })
+    fireEvent.click(view.view.getByText('刷新报价'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.quotes.refresh')
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.quotes.refresh')?.payload,
+    ).toMatchObject({ canvasId: 'cv_1', scenario: 'shortage' })
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-bom-panel')?.textContent).toContain(
+        '模拟报价已刷新：SIMULATED · 缺货',
+      )
+    })
+
+    fireEvent.change(view.view.getByLabelText('模拟报价场景'), {
+      target: { value: 'normal' },
+    })
+    fireEvent.click(view.view.getByText('刷新报价'))
+    await waitFor(() => {
+      expect(
+        fake.calls.filter((call) => call.endpoint === 'canvas.quotes.refresh'),
+      ).toHaveLength(2)
+    })
+    const refreshes = fake.calls.filter((call) => call.endpoint === 'canvas.quotes.refresh')
+    expect(refreshes[0]?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      scenario: 'shortage',
+    })
+    expect(refreshes[1]?.payload).toMatchObject({
+      canvasId: 'cv_1',
+      scenario: 'normal',
+      expectedRevision: (refreshes[0]?.payload as { expectedRevision: number }).expectedRevision + 1,
+    })
 
     fireEvent.click(view.view.getByText('采购完整性检查'))
     await waitFor(() => {

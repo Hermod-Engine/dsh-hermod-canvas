@@ -1742,6 +1742,7 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
+  flex-wrap: wrap;
 }
 
 .hermod-bom > header strong {
@@ -2999,6 +3000,34 @@
   gap: 6px;
   flex-wrap: wrap;
   justify-content: flex-end;
+  order: 1;
+}
+
+.hermod-bom-quotes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  order: 2;
+  flex: 1 0 100%;
+  margin-left: 0;
+}
+
+.hermod-bom-quotes label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  color: color-mix(in srgb, CanvasText 60%, transparent);
+}
+
+.hermod-bom-quotes select {
+  padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  border-radius: 6px;
+  background: Canvas;
+  color: CanvasText;
+  font-size: 10.5px;
 }
 
 .hermod-bom-panel table {

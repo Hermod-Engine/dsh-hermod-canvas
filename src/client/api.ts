@@ -438,6 +438,21 @@ export interface CanvasCandidateOutcome {
   selectionType?: string
 }
 
+export interface CanvasQuoteItem {
+  cardId: string
+  mpn: string
+  quantity: number
+  offers: SelectionOffer[]
+}
+
+export interface CanvasQuoteOutcome {
+  snapshot: CanvasSnapshot
+  supplier: string
+  scenario: string
+  retrievedAt: string
+  quotes: CanvasQuoteItem[]
+}
+
 export interface DesignCard {
   id: string
   parentId: string | null
@@ -921,6 +936,13 @@ export interface CanvasApi {
   bomCompleteness(canvasId: string, signal?: AbortSignal): Promise<BomCompleteness>
   /** Deterministic CSV export with alternates and constraint reasons. */
   bomExport(canvasId: string, signal?: AbortSignal): Promise<BomExport>
+  /** Refresh simulated procurement offers for one card or all bound selections. */
+  refreshQuotes(
+    canvasId: string,
+    input: { cardId?: string; scenario?: string },
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasQuoteOutcome>
   debugCases(canvasId: string, signal?: AbortSignal): Promise<DebugCase[]>
   reportDebug(
     canvasId: string,
@@ -1239,6 +1261,17 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
     bomCompleteness: (canvasId, signal) =>
       call('bom.completeness', { canvasId }, signal),
     bomExport: (canvasId, signal) => call('bom.export', { canvasId }, signal),
+    refreshQuotes: (canvasId, input, expectedRevision, signal) =>
+      call(
+        'quotes.refresh',
+        {
+          canvasId,
+          ...(input.cardId === undefined ? {} : { cardId: input.cardId }),
+          ...(input.scenario === undefined ? {} : { scenario: input.scenario }),
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
     promoteAlternate: (canvasId, cardId, mpn, expectedRevision, signal) =>
       call(
         'selection.alternate.promote',

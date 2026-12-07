@@ -234,10 +234,37 @@ export function GraphWorkspace({
             load: () => api.bom(canvas.id),
             check: () => api.bomCompleteness(canvas.id),
             exportCsv: () => api.bomExport(canvas.id),
+            refreshQuotes: async (scenario: string) => {
+              try {
+                const outcome = await api.refreshQuotes(
+                  canvas.id,
+                  { scenario },
+                  canvas.revision,
+                )
+                onCanvas(outcome.snapshot)
+                return outcome
+              } catch (failure) {
+                const code =
+                  failure !== null && typeof failure === 'object' && 'code' in failure
+                    ? (failure as { code?: unknown }).code
+                    : undefined
+                if (
+                  code === 'CANVAS_REVISION_CONFLICT' ||
+                  messageOf(failure).includes('CANVAS_REVISION_CONFLICT')
+                ) {
+                  try {
+                    onCanvas(await api.get(canvas.id))
+                  } catch {
+                    // Keep the original conflict visible if the reload also fails.
+                  }
+                }
+                throw failure
+              }
+            },
             onSelectCard: (cardId: string) =>
               setSelection({ kind: 'node' as const, id: `node:card:${cardId}` }),
           },
-    [api, canvas?.id],
+    [api, canvas?.id, canvas?.revision],
   )
 
   const debugController: DebugController | undefined =
