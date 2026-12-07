@@ -36,6 +36,7 @@ import {
 } from '../features/proposal/requirement.js'
 import type { TreeController } from '../features/tree/CardActions.js'
 import { VisualDeck, type VisualRequest } from '../features/visual/VisualDeck.js'
+import { downloadText } from '../download.js'
 
 const DRAWING_LABELS: Record<DrawingArtifact, string> = {
   schematic: '原理图',
@@ -232,6 +233,7 @@ export function GraphWorkspace({
         : {
             load: () => api.bom(canvas.id),
             check: () => api.bomCompleteness(canvas.id),
+            exportCsv: () => api.bomExport(canvas.id),
             onSelectCard: (cardId: string) =>
               setSelection({ kind: 'node' as const, id: `node:card:${cardId}` }),
           },
@@ -619,24 +621,18 @@ export function GraphWorkspace({
 
   const runDiagnostics = (): void => {
     if (canvas === undefined || diagnosticsBusy) return
-    if (typeof URL.createObjectURL !== 'function') {
-      setError('当前浏览器不支持本地下载诊断包。')
-      return
-    }
     setDiagnosticsBusy(true)
     void api
       .diagnostics(canvas.id)
       .then((outcome) => {
-        const blob = new Blob([JSON.stringify(outcome.bundle, null, 2)], {
-          type: 'application/json',
-        })
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = outcome.filename
-        link.rel = 'noopener'
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 0)
+        const saved = downloadText(
+          outcome.filename,
+          JSON.stringify(outcome.bundle, null, 2),
+        )
+        if (!saved) {
+          setError('当前浏览器不支持本地下载诊断包。')
+          return
+        }
         setNote(`诊断包已生成：${outcome.filename}（仅保存在本机）。`)
         setError(undefined)
       })

@@ -364,6 +364,14 @@ export interface CanvasCandidate {
   eligibility?: CandidateEligibility
 }
 
+export interface BomAlternate {
+  mpn: string
+  manufacturer: string
+  cardId: string
+  cardTitle: string
+  source: string
+}
+
 export interface BomRow {
   key: string
   mpn: string
@@ -375,6 +383,14 @@ export interface BomRow {
   offers: SelectionOffer[]
   locked: boolean
   risks: string[]
+  alternates: BomAlternate[]
+}
+
+export interface BomExport {
+  filename: string
+  rowCount: number
+  bytes: number
+  csv: string
 }
 
 export interface BomMissingSelection {
@@ -855,6 +871,13 @@ export interface CanvasApi {
     expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<CanvasSnapshot>
+  promoteAlternate(
+    canvasId: string,
+    cardId: string,
+    mpn: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasSnapshot>
   setSelectionLock(
     canvasId: string,
     cardId: string,
@@ -878,6 +901,8 @@ export interface CanvasApi {
   bom(canvasId: string, signal?: AbortSignal): Promise<BomAggregate>
   /** Deterministic procurement completeness gate. */
   bomCompleteness(canvasId: string, signal?: AbortSignal): Promise<BomCompleteness>
+  /** Deterministic CSV export with alternates and constraint reasons. */
+  bomExport(canvasId: string, signal?: AbortSignal): Promise<BomExport>
   debugCases(canvasId: string, signal?: AbortSignal): Promise<DebugCase[]>
   reportDebug(
     canvasId: string,
@@ -1195,6 +1220,18 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
     bom: (canvasId, signal) => call('bom.aggregate', { canvasId }, signal),
     bomCompleteness: (canvasId, signal) =>
       call('bom.completeness', { canvasId }, signal),
+    bomExport: (canvasId, signal) => call('bom.export', { canvasId }, signal),
+    promoteAlternate: (canvasId, cardId, mpn, expectedRevision, signal) =>
+      call(
+        'selection.alternate.promote',
+        {
+          canvasId,
+          cardId,
+          mpn,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
     removeAlternate: (canvasId, cardId, mpn, expectedRevision, signal) =>
       call(
         'selection.alternate.remove',

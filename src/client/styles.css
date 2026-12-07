@@ -1592,6 +1592,18 @@
   font-size: 10.5px;
 }
 
+.hermod-selection-alternates li > .hermod-alternate-actions {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.hermod-alternate-actions .hermod-button {
+  padding: 3px 7px;
+  font-size: 10px;
+}
+
 .hermod-candidates {
   margin-top: 8px;
   padding: 8px;
@@ -2980,6 +2992,13 @@
   overflow-x: hidden;
   padding: 8px 10px;
   min-height: 0;
+}
+
+.hermod-bom-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .hermod-bom-panel table {

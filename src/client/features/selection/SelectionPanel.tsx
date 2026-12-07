@@ -15,6 +15,7 @@ export interface SelectionController {
   onBind: (cardId: string, candidate: CanvasCandidate, quantity: number) => void
   onAlternate: (cardId: string, candidate: CanvasCandidate) => void
   onRemoveAlternate: (cardId: string, mpn: string) => void
+  onPromoteAlternate: (cardId: string, mpn: string) => void
   onLock: (cardId: string, locked: boolean) => void
   onConstraints: (cardId: string, constraints: SelectionConstraint[]) => void
 }
@@ -314,13 +315,24 @@ export function SelectionPanel({
                 <span>{alternate.manufacturer}</span>
               </div>
               {alternate.reason === undefined ? null : <em>{alternate.reason}</em>}
-              <button
-                type="button"
-                className="hermod-tree-edge-remove"
-                onClick={() => controller.onRemoveAlternate(cardId, alternate.mpn)}
-              >
-                移除
-              </button>
+              <div className="hermod-alternate-actions">
+                <button
+                  type="button"
+                  className="hermod-button"
+                  disabled={controller.busy || primaryLocked}
+                  title={primaryLocked ? '主选型已锁定，解锁后可晋升替代料' : undefined}
+                  onClick={() => controller.onPromoteAlternate(cardId, alternate.mpn)}
+                >
+                  设为主选型
+                </button>
+                <button
+                  type="button"
+                  className="hermod-tree-edge-remove"
+                  onClick={() => controller.onRemoveAlternate(cardId, alternate.mpn)}
+                >
+                  移除
+                </button>
+              </div>
             </li>
           ))}
         </ul>

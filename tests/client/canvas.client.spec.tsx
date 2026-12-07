@@ -91,6 +91,15 @@ const BOM = {
       offers: [{ supplier: 'LCSC', unitPrice: 18.5, currency: 'CNY', stock: 1 }],
       locked: true,
       risks: ['INSUFFICIENT_STOCK'],
+      alternates: [
+        {
+          mpn: 'RP2040',
+          manufacturer: 'Raspberry Pi',
+          cardId: 'dc_mcu',
+          cardTitle: '主控单元',
+          source: 'lcsc',
+        },
+      ],
     },
   ],
   totals: {
@@ -574,6 +583,16 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
           }
         case 'canvas.bom.aggregate':
           return { ok: true, value: BOM }
+        case 'canvas.bom.export':
+          return {
+            ok: true,
+            value: {
+              filename: 'hermod-bom-2026-12-07.csv',
+              rowCount: 1,
+              bytes: 42,
+              csv: '"MPN"\n"ESP32-S3-WROOM-1-N8R8"\n',
+            },
+          }
         case 'canvas.bom.completeness':
           return {
             ok: true,
@@ -677,6 +696,7 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
         case 'canvas.selection.bind':
         case 'canvas.selection.alternate':
         case 'canvas.selection.alternate.remove':
+        case 'canvas.selection.alternate.promote':
         case 'canvas.selection.lock':
         case 'canvas.selection.constraints':
         case 'canvas.tree.card.selection-type':
@@ -1290,6 +1310,15 @@ describe('Hermod canvas panel', () => {
       )
     })
     expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.bom.aggregate')
+    expect(view.container.querySelector('.hermod-bom-panel')?.textContent).toContain('RP2040')
+
+    fireEvent.click(view.view.getByText('导出 CSV'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.bom.export')
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.bom.export')?.payload,
+    ).toMatchObject({ canvasId: 'cv_1' })
 
     fireEvent.click(view.view.getByText('采购完整性检查'))
     await waitFor(() => {
@@ -1379,6 +1408,16 @@ describe('Hermod canvas panel', () => {
                 boundAt: NOW,
               },
               selectionConstraints: [{ attribute: 'voltageMax', max: 3 }],
+              alternates: [
+                {
+                  candidateId: 'cand_rp2040',
+                  mpn: 'RP2040',
+                  manufacturer: 'Raspberry Pi',
+                  selectionType: 'compute.mcu',
+                  source: 'lcsc',
+                  addedAt: NOW,
+                },
+              ],
             }
           : node,
       ),
@@ -1425,6 +1464,74 @@ describe('Hermod canvas panel', () => {
     expect(
       fake.calls.find((call) => call.endpoint === 'canvas.selection.lock')?.payload,
     ).toMatchObject({ canvasId: 'cv_1', cardId: 'dc_mcu', locked: false })
+  })
+
+  it('promotes an alternate from the selection panel', async () => {
+    const workspace = {
+      ...WORKSPACE,
+      nodes: WORKSPACE.nodes.map((node) =>
+        node.id === 'node:card:dc_mcu'
+          ? {
+              ...node,
+              missingSelection: undefined,
+              selection: {
+                candidateId: 'cand_esp32',
+                mpn: 'ESP32-S3-WROOM-1-N8R8',
+                manufacturer: 'Espressif',
+                selectionType: 'compute.mcu',
+                source: 'lcsc',
+                quantity: 1,
+                locked: false,
+                offers: [],
+                evidence: [],
+                boundAt: NOW,
+              },
+              alternates: [
+                {
+                  candidateId: 'cand_rp2040',
+                  mpn: 'RP2040',
+                  manufacturer: 'Raspberry Pi',
+                  selectionType: 'compute.mcu',
+                  source: 'lcsc',
+                  addedAt: NOW,
+                },
+              ],
+            }
+          : node,
+      ),
+    } as typeof WORKSPACE
+    const { view, fake } = await mountPanel(snapshot(), workspace)
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+    fireEvent.click(
+      view.container.querySelector('.hermod-graph-node[data-node-id="node:card:dc_mcu"]')!,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    const selectionTab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent === '选型',
+    )
+    fireEvent.click(selectionTab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-selection-alternates')?.textContent).toContain(
+        'RP2040',
+      )
+    })
+    const promote = [...view.container.querySelectorAll('.hermod-selection-alternates button')].find(
+      (button) => button.textContent === '设为主选型',
+    )
+    fireEvent.click(promote!)
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.selection.alternate.promote',
+      )
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.selection.alternate.promote')
+        ?.payload,
+    ).toMatchObject({ canvasId: 'cv_1', cardId: 'dc_mcu', mpn: 'RP2040' })
   })
 
   it('saves the firmware path and runs the manifest check from the artifact inspector', async () => {

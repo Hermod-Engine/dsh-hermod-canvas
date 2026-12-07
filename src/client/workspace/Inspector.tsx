@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type {
   BomAggregate,
   BomCompleteness,
+  BomExport,
   CanvasDrawingPreview,
   CanvasStage,
   DrawingArtifact,
@@ -154,6 +155,7 @@ export function Inspector({
     | {
         load: () => Promise<BomAggregate>
         check: () => Promise<BomCompleteness>
+        exportCsv: () => Promise<BomExport>
         onSelectCard: (cardId: string) => void
       }
     | undefined
@@ -410,7 +412,12 @@ export function Inspector({
           onSelect={onSelect}
         />
       ) : artifact === 'bom' && tab === 'bom' && bom !== undefined ? (
-        <BomPanel load={bom.load} check={bom.check} onSelectCard={bom.onSelectCard} />
+        <BomPanel
+          load={bom.load}
+          check={bom.check}
+          exportCsv={bom.exportCsv}
+          onSelectCard={bom.onSelectCard}
+        />
       ) : canDebug && tab === 'debug' && debug !== undefined ? (
         <DebugPanel controller={debug} />
       ) : canRequirement && tab === 'requirement' && requirement !== undefined ? (

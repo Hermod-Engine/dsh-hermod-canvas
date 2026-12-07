@@ -247,6 +247,14 @@ export function HermodCanvas(
     )
   }
 
+  const promoteCandidateAlternate = (cardId: string, mpn: string): void => {
+    if (canvas === undefined) return
+    void runMutation(
+      () => api.promoteAlternate(canvas.id, cardId, mpn, canvas.revision),
+      `已将替代料 ${mpn} 设为主选型。`,
+    )
+  }
+
   const setSelectionLock = (cardId: string, locked: boolean): void => {
     if (canvas === undefined) return
     void runMutation(
@@ -395,6 +403,7 @@ export function HermodCanvas(
           onBind: (cardId, candidate, quantity) => bindCandidate(cardId, candidate, quantity),
           onAlternate: (cardId, candidate) => addCandidateAlternate(cardId, candidate),
           onRemoveAlternate: (cardId, mpn) => removeCandidateAlternate(cardId, mpn),
+          onPromoteAlternate: (cardId, mpn) => promoteCandidateAlternate(cardId, mpn),
           onLock: (cardId, locked) => setSelectionLock(cardId, locked),
           onConstraints: (cardId, constraints) =>
             setSelectionConstraints(cardId, constraints),

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { BomAggregate, BomCompleteness } from '../../api.js'
+import type { BomAggregate, BomCompleteness, BomExport } from '../../api.js'
+import { downloadText } from '../../download.js'
 
 const BOM_RISK_LABELS: Record<string, string> = {
   NO_OFFER: '无报价',
@@ -12,15 +13,18 @@ const BOM_RISK_LABELS: Record<string, string> = {
 export function BomPanel({
   load,
   check,
+  exportCsv,
   onSelectCard,
 }: {
   load: () => Promise<BomAggregate>
   check: () => Promise<BomCompleteness>
+  exportCsv: () => Promise<BomExport>
   onSelectCard: (cardId: string) => void
 }) {
   const [bom, setBom] = useState<BomAggregate | undefined>(undefined)
   const [bomCheck, setBomCheck] = useState<BomCompleteness | undefined>(undefined)
   const [busy, setBusy] = useState(false)
+  const [exportBusy, setExportBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
 
   useEffect(() => {
@@ -58,13 +62,38 @@ export function BomPanel({
       .finally(() => setBusy(false))
   }
 
+  const runExport = (): void => {
+    setExportBusy(true)
+    setError(undefined)
+    void exportCsv()
+      .then((outcome) => {
+        if (!downloadText(outcome.filename, outcome.csv, 'text/csv')) {
+          setError('当前浏览器不支持本地下载 BOM。')
+        }
+      })
+      .catch((failure: unknown) =>
+        setError(failure instanceof Error ? failure.message : String(failure)),
+      )
+      .finally(() => setExportBusy(false))
+  }
+
   return (
     <section className="hermod-bom-panel hermod-bom" aria-label="BOM 汇总">
       <header>
         <strong>BOM 汇总</strong>
-        <button type="button" className="hermod-button" disabled={busy} onClick={runCheck}>
-          {busy ? '检查中…' : '采购完整性检查'}
-        </button>
+        <div className="hermod-bom-actions">
+          <button
+            type="button"
+            className="hermod-button"
+            disabled={exportBusy || bom === undefined}
+            onClick={runExport}
+          >
+            {exportBusy ? '导出中…' : '导出 CSV'}
+          </button>
+          <button type="button" className="hermod-button" disabled={busy} onClick={runCheck}>
+            {busy ? '检查中…' : '采购完整性检查'}
+          </button>
+        </div>
       </header>
       {error === undefined ? null : <p className="hermod-form-error">{error}</p>}
       {bom === undefined ? (
@@ -91,6 +120,7 @@ export function BomPanel({
                 <th>引用卡片</th>
                 <th>报价</th>
                 <th>风险</th>
+                <th>替代</th>
               </tr>
             </thead>
             <tbody>
@@ -131,6 +161,13 @@ export function BomPanel({
                     {row.risks.length === 0
                       ? '—'
                       : row.risks.map((risk) => BOM_RISK_LABELS[risk] ?? risk).join('、')}
+                  </td>
+                  <td>
+                    {(row.alternates ?? []).length === 0
+                      ? '—'
+                      : (row.alternates ?? [])
+                          .map((alternate) => alternate.mpn)
+                          .join('、')}
                   </td>
                 </tr>
               ))}
