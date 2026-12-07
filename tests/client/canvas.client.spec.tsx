@@ -522,6 +522,14 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                 revision: canvas.revision,
                 updatedAt: canvas.updatedAt,
               },
+              {
+                id: 'cv_2',
+                title: '对比画布',
+                stage: canvas.stage,
+                state: canvas.state,
+                revision: 1,
+                updatedAt: NOW,
+              },
             ],
           }
         case 'canvas.workspace':
@@ -912,6 +920,50 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
               cardId: (payload as { cardId?: string }).cardId ?? 'dc_mcu',
               decisionId: (payload as { decisionId?: string }).decisionId ?? 'dn_review',
               restoredMpn: 'ESP32-S3-WROOM-1-N8R8',
+            },
+          }
+        case 'canvas.selection.review.undo.batch':
+          return {
+            ok: true,
+            value: {
+              snapshot: { ...canvas, revision: canvas.revision + 1 },
+              undone: [],
+              skipped: [],
+            },
+          }
+        case 'canvas.selection.reviews.compare':
+          return {
+            ok: true,
+            value: {
+              canvasIds: ['cv_1', 'cv_2'],
+              canvases: [
+                {
+                  canvasId: 'cv_1',
+                  title: '功能：便携式环境监测器',
+                  revision: canvas.revision,
+                  updatedAt: NOW,
+                  cards: [],
+                },
+                {
+                  canvasId: 'cv_2',
+                  title: '对比画布',
+                  revision: 1,
+                  updatedAt: NOW,
+                  cards: [],
+                },
+              ],
+              differences: [
+                {
+                  key: '主控单元\u0000compute.mcu',
+                  title: '主控单元',
+                  kind: 'selection',
+                  values: [
+                    { canvasId: 'cv_1', mpn: 'ESP32-S3-WROOM-1-N8R8', latestChoice: 'switch' },
+                    { canvasId: 'cv_2', mpn: 'RP2040', latestChoice: 'keep' },
+                  ],
+                },
+              ],
+              summary: { canvasCount: 2, cardCount: 1, differingCards: 1 },
             },
           }
         case 'canvas.firmware.check':
@@ -1620,6 +1672,98 @@ describe('Hermod canvas panel', () => {
     expect(
       fake.calls.find((call) => call.endpoint === 'canvas.selection.review.batch')?.payload,
     ).toMatchObject({ canvasId: 'cv_1', action: 'defer' })
+  })
+
+  it('batch-undoes all undoable switches from the dock', async () => {
+    const workspace = {
+      ...WORKSPACE,
+      nodes: WORKSPACE.nodes.map((node) =>
+        node.id === 'node:card:dc_mcu'
+          ? {
+              ...node,
+              missingSelection: undefined,
+              selection: {
+                candidateId: 'cand_rp2040',
+                mpn: 'RP2040',
+                manufacturer: 'Raspberry Pi',
+                selectionType: 'compute.mcu',
+                source: 'lcsc',
+                quantity: 1,
+                locked: false,
+                offers: [],
+                evidence: [],
+                boundAt: NOW,
+              },
+              alternates: [
+                {
+                  candidateId: 'cand_esp32',
+                  mpn: 'ESP32-S3-WROOM-1-N8R8',
+                  manufacturer: 'Espressif',
+                  selectionType: 'compute.mcu',
+                  source: 'lcsc',
+                  reason: '原主选型',
+                  addedAt: NOW,
+                },
+              ],
+              selectionReviews: [
+                {
+                  decisionId: 'dn_review',
+                  cardId: 'dc_mcu',
+                  choice: 'switch' as const,
+                  previousMpn: 'ESP32-S3-WROOM-1-N8R8',
+                  selectedMpn: 'RP2040',
+                  reviewedAt: NOW,
+                },
+              ],
+            }
+          : node,
+      ),
+    } as typeof WORKSPACE
+    const { view, fake } = await mountPanel(snapshot(), workspace)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-review-batch')?.textContent).toContain(
+        '可撤销切换',
+      )
+    })
+    fireEvent.click(view.view.getByText('撤销全部切换'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.selection.review.undo.batch',
+      )
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.selection.review.undo.batch')
+        ?.payload,
+    ).toMatchObject({ canvasId: 'cv_1' })
+  })
+
+  it('compares review state with another canvas', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+    fireEvent.click(view.view.getByText('复核对比'))
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-review-compare')).toBeTruthy()
+    })
+    fireEvent.click(view.view.getByText('开始对比'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.selection.reviews.compare',
+      )
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.selection.reviews.compare')
+        ?.payload,
+    ).toMatchObject({ canvasIds: ['cv_1', 'cv_2'] })
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-review-compare-list')?.textContent).toContain(
+        '选型不同',
+      )
+      expect(view.container.querySelector('.hermod-review-compare-list')?.textContent).toContain(
+        'RP2040',
+      )
+    })
   })
 
   it('shows gate evidence and locates the schematic from the graph', async () => {

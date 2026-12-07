@@ -3,10 +3,10 @@ import type {
   CanvasCandidate,
   CanvasCandidateOutcome,
   SelectionConstraint,
-  SelectionReviewRecord,
   SelectionTypeSpec,
   WorkspaceNode,
 } from '../../api.js'
+import { latestSwitchReview, reviewLabel, reviewTime } from './reviews.js'
 
 export interface SelectionController {
   types: SelectionTypeSpec[]
@@ -51,40 +51,6 @@ function specFor(types: SelectionTypeSpec[], selectionType: string): SelectionTy
         selectionType.startsWith(`${spec.id}.`) || spec.id.startsWith(`${selectionType}.`),
     )
   )
-}
-
-function reviewLabel(record: SelectionReviewRecord): string {
-  if (record.choice === 'keep') return `保留 ${record.selectedMpn ?? record.previousMpn ?? '主选型'}`
-  if (record.choice === 'switch') {
-    return `${record.previousMpn ?? '?'} → ${record.selectedMpn ?? '?'}`
-  }
-  if (record.choice === 'undo') {
-    return `撤销切换：${record.selectedMpn ?? '?'}`
-  }
-  if (record.choice === 'defer') return '暂缓复核'
-  return '自由方案'
-}
-
-function latestSwitchReview(
-  reviews: SelectionReviewRecord[],
-  currentMpn: string | undefined,
-): SelectionReviewRecord | undefined {
-  if (currentMpn === undefined) return undefined
-  for (let index = reviews.length - 1; index >= 0; index -= 1) {
-    const record = reviews[index]!
-    if (record.choice !== 'switch') continue
-    const undone = reviews.some(
-      (later) =>
-        later.choice === 'undo' && later.undoesDecisionId === record.decisionId,
-    )
-    if (undone) continue
-    return record.selectedMpn === currentMpn ? record : undefined
-  }
-  return undefined
-}
-
-function reviewTime(value: string): string {
-  return value.replace('T', ' ').slice(0, 19)
 }
 
 /**

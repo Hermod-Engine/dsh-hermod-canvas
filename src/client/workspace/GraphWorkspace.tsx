@@ -13,6 +13,7 @@ import type {
   DrawingArtifact,
   GateCheck,
   ManufacturingHandoff,
+  SelectionReviewCompareOutcome,
   UpgradeProposal,
   WorkspaceAction,
   WorkspaceProjection,
@@ -22,10 +23,12 @@ import { GraphCanvas } from '../graph/GraphCanvas.js'
 import { WorkspaceHeader } from './WorkspaceHeader.js'
 import { SearchPanel } from './SearchPanel.js'
 import { HistoryPanel } from './HistoryPanel.js'
+import { ReviewComparePanel } from './ReviewComparePanel.js'
 import type { WorkspaceSearchHit } from '../graph/search.js'
 import { Navigator } from './Navigator.js'
 import { Inspector } from './Inspector.js'
 import { Dock, DRAWING_ORDER, type DrawingTask, type PendingSelectionReview } from './Dock.js'
+import { undoableReviewCards } from '../features/selection/reviews.js'
 import type { SelectionController } from '../features/selection/SelectionPanel.js'
 import type { DebugController } from '../features/debug/DebugPanel.js'
 import type { EvidenceController } from '../features/evidence/EvidencePanel.js'
@@ -127,6 +130,14 @@ export function GraphWorkspace({
   const [decisionBusy, setDecisionBusy] = useState<string | undefined>(undefined)
   const [reviewBusy, setReviewBusy] = useState<'keep' | 'defer' | undefined>(undefined)
   const [reviewError, setReviewError] = useState<string | undefined>(undefined)
+  const [undoBusy, setUndoBusy] = useState(false)
+  const [undoError, setUndoError] = useState<string | undefined>(undefined)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareBusy, setCompareBusy] = useState(false)
+  const [compareError, setCompareError] = useState<string | undefined>(undefined)
+  const [compareOutcome, setCompareOutcome] = useState<
+    SelectionReviewCompareOutcome | undefined
+  >(undefined)
   const [tabRequest, setTabRequest] = useState<
     { tab: InspectorTab; nonce: number } | undefined
   >(undefined)
@@ -253,6 +264,50 @@ export function GraphWorkspace({
       setReviewBusy(undefined)
     }
   }
+
+  const runUndoAll = async (): Promise<void> => {
+    if (canvas === undefined) return
+    setUndoBusy(true)
+    setUndoError(undefined)
+    try {
+      const outcome = await api.undoSelectionReviews(
+        canvas.id,
+        undefined,
+        canvas.revision,
+      )
+      onCanvas(outcome.snapshot)
+      setNote(
+        outcome.undone.length === 0
+          ? '没有可撤销的切换。'
+          : `已撤销 ${outcome.undone.length} 项选型复核切换${outcome.skipped.length === 0 ? '。' : `，跳过 ${outcome.skipped.length} 项。`}`,
+      )
+    } catch (failure) {
+      const conflict = await handleConflict(failure)
+      if (!conflict) setUndoError(failureMessage(failure))
+    } finally {
+      setUndoBusy(false)
+    }
+  }
+
+  const runCompare = async (otherCanvasId: string): Promise<void> => {
+    if (canvas === undefined) return
+    setCompareBusy(true)
+    setCompareError(undefined)
+    try {
+      setCompareOutcome(
+        await api.compareSelectionReviews([canvas.id, otherCanvasId]),
+      )
+    } catch (failure) {
+      setCompareError(failureMessage(failure))
+    } finally {
+      setCompareBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    setCompareOutcome(undefined)
+    setCompareError(undefined)
+  }, [canvas?.id])
 
   const filtered = useMemo(
     () => (projection === undefined ? undefined : filterWorkspace(projection, lens)),
@@ -408,6 +463,8 @@ export function GraphWorkspace({
               title: node.title,
             }
           })
+
+  const undoableReviews = undoableReviewCards(projection?.nodes ?? [])
 
   const applyContract = async (patch: Record<string, unknown>): Promise<void> => {
     if (canvas === undefined) return
@@ -825,6 +882,8 @@ export function GraphWorkspace({
         onSearch={() => setSearchOpen(true)}
         onToggleHistory={() => setHistoryOpen((value) => !value)}
         historyOpen={historyOpen}
+        onToggleCompare={() => setCompareOpen((value) => !value)}
+        compareOpen={compareOpen}
         onDiagnostics={runDiagnostics}
         diagnosticsBusy={diagnosticsBusy}
         onRefresh={() => {
@@ -844,6 +903,17 @@ export function GraphWorkspace({
         <HistoryPanel
           history={canvas?.history ?? []}
           onClose={() => setHistoryOpen(false)}
+        />
+      ) : null}
+      {compareOpen && canvas !== undefined ? (
+        <ReviewComparePanel
+          canvases={canvases}
+          currentCanvasId={canvas.id}
+          outcome={compareOutcome}
+          busy={compareBusy}
+          error={compareError}
+          onCompare={(otherCanvasId) => void runCompare(otherCanvasId)}
+          onClose={() => setCompareOpen(false)}
         />
       ) : null}
       {error === undefined ? null : <p className="hermod-banner">{error}</p>}
@@ -907,6 +977,10 @@ export function GraphWorkspace({
               reviewBusy={reviewBusy}
               reviewError={reviewError}
               onReviewBatch={(action) => void runReviewBatch(action)}
+              undoableReviews={undoableReviews}
+              undoBusy={undoBusy}
+              undoError={undoError}
+              onUndoAll={() => void runUndoAll()}
             />
             <section className="hermod-revision-bar" aria-label="修改提案">
               <input

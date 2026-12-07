@@ -374,6 +374,52 @@ export interface SelectionReviewUndoOutcome {
   restoredMpn: string
 }
 
+export interface SelectionReviewUndoBatchOutcome {
+  snapshot: CanvasSnapshot
+  undone: { cardId: string; decisionId: string; restoredMpn: string }[]
+  skipped: { cardId: string; reason: string }[]
+}
+
+export interface SelectionReviewCompareCard {
+  cardId: string
+  title: string
+  selectionType?: string
+  mpn?: string
+  reviewCount: number
+  latestChoice?: SelectionReviewChoice
+  undoable?: { previousMpn: string; selectedMpn: string }
+}
+
+export interface SelectionReviewCompareCanvas {
+  canvasId: string
+  title: string
+  revision: number
+  updatedAt: string
+  cards: SelectionReviewCompareCard[]
+}
+
+export interface SelectionReviewCompareDifference {
+  key: string
+  title: string
+  kind: 'selection' | 'history' | 'missing'
+  values: {
+    canvasId: string
+    mpn?: string
+    latestChoice?: SelectionReviewChoice
+  }[]
+}
+
+export interface SelectionReviewCompareOutcome {
+  canvasIds: string[]
+  canvases: SelectionReviewCompareCanvas[]
+  differences: SelectionReviewCompareDifference[]
+  summary: {
+    canvasCount: number
+    cardCount: number
+    differingCards: number
+  }
+}
+
 export interface SelectionTypeSpec {
   id: string
   label: string
@@ -1193,6 +1239,18 @@ export interface CanvasApi {
     expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<SelectionReviewUndoOutcome>
+  /** Undo the latest switch on every selected card in one validated batch. */
+  undoSelectionReviews(
+    canvasId: string,
+    cardIds?: string[],
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<SelectionReviewUndoBatchOutcome>
+  /** Read-only comparison of review state across canvases. */
+  compareSelectionReviews(
+    canvasIds: string[],
+    signal?: AbortSignal,
+  ): Promise<SelectionReviewCompareOutcome>
   firmwareCheck(
     canvasId: string,
     expectedRevision?: number,
@@ -1510,6 +1568,18 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
         },
         signal,
       ),
+    undoSelectionReviews: (canvasId, cardIds, expectedRevision, signal) =>
+      call(
+        'selection.review.undo.batch',
+        {
+          canvasId,
+          ...(cardIds === undefined ? {} : { cardIds }),
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    compareSelectionReviews: (canvasIds, signal) =>
+      call('selection.reviews.compare', { canvasIds }, signal),
     addAlternate: (canvasId, cardId, candidate, reason, expectedRevision, signal) =>
       call(
         'selection.alternate',

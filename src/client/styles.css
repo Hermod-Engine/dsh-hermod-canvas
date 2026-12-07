@@ -3840,3 +3840,75 @@
   color: color-mix(in srgb, CanvasText 62%, transparent);
   font-size: 9.5px;
 }
+
+.hermod-review-batch-undo {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed color-mix(in srgb, CanvasText 14%, transparent);
+}
+
+.hermod-review-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 12px;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+  background: color-mix(in srgb, CanvasText 3%, transparent);
+}
+
+.hermod-review-compare > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hermod-review-compare-list,
+.hermod-review-compare-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hermod-review-compare-list > li {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, CanvasText 4%, transparent);
+  border-left: 2px solid color-mix(in srgb, #e0a63a 70%, transparent);
+}
+
+.hermod-review-compare-list > li[data-kind='missing'] {
+  border-left-color: color-mix(in srgb, #c0504d 70%, transparent);
+}
+
+.hermod-review-compare-list > li > header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.hermod-review-compare-list > li > header span {
+  color: color-mix(in srgb, CanvasText 62%, transparent);
+  font-size: 9.5px;
+}
+
+.hermod-review-compare-list > li > ul > li {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(120px, 1fr) 60px;
+  gap: 8px;
+  font-size: 10.5px;
+}
+
+.hermod-review-compare-list code {
+  font-size: 10px;
+}
+
+.hermod-review-compare-list em {
+  color: color-mix(in srgb, CanvasText 62%, transparent);
+  font-style: normal;
+  font-size: 9.5px;
+}
