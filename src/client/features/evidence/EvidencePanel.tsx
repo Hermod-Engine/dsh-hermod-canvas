@@ -8,7 +8,7 @@ import type {
 const ARTIFACT_CHECKS: Record<string, readonly string[]> = {
   schematic: ['erc'],
   pcb: ['drc'],
-  step: ['geometry', 'fea', 'thermal'],
+  step: ['geometry', 'tolerance', 'fea', 'thermal'],
   'mechanical-drawing': ['geometry'],
   bom: [],
 }
