@@ -10,6 +10,7 @@ import type {
   DesignEdgeKind,
   DrawingArtifact,
   GateCheck,
+  ManufacturingHandoff,
   UpgradeProposal,
   WorkspaceAction,
   WorkspaceProjection,
@@ -114,6 +115,8 @@ export function GraphWorkspace({
   const [firmwareError, setFirmwareError] = useState<string | undefined>(undefined)
   const [manufacturingBusy, setManufacturingBusy] = useState(false)
   const [manufacturingError, setManufacturingError] = useState<string | undefined>(undefined)
+  const [handoffBusy, setHandoffBusy] = useState(false)
+  const [handoff, setHandoff] = useState<ManufacturingHandoff | undefined>(undefined)
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false)
   const [decisionBusy, setDecisionBusy] = useState<string | undefined>(undefined)
   const [tabRequest, setTabRequest] = useState<
@@ -189,6 +192,8 @@ export function GraphWorkspace({
     setDrawingError(undefined)
     setPreview(undefined)
     setFirmwareError(undefined)
+    setManufacturingError(undefined)
+    setHandoff(undefined)
   }, [canvas?.id])
 
   const messageOf = (failure: unknown): string =>
@@ -574,6 +579,24 @@ export function GraphWorkspace({
     }
   }
 
+  const runHandoff = async (): Promise<void> => {
+    if (canvas === undefined) return
+    setHandoffBusy(true)
+    setManufacturingError(undefined)
+    try {
+      const outcome = await api.manufacturingHandoff(canvas.id, canvas.revision)
+      onCanvas(outcome.snapshot)
+      setHandoff(outcome.handoff)
+      setNote(
+        `交付清单已生成：${outcome.handoff.files.length} 个文件（SHA-256，仅保存在本机）。`,
+      )
+    } catch (failure) {
+      if (!(await handleConflict(failure))) setManufacturingError(failureMessage(failure))
+    } finally {
+      setHandoffBusy(false)
+    }
+  }
+
   const runCheck = async (artifact: DrawingArtifact): Promise<void> => {
     if (canvas === undefined) return
     setDrawingBusy(artifact)
@@ -872,11 +895,14 @@ export function GraphWorkspace({
                 ? undefined
                 : {
                     busy: manufacturingBusy,
+                    handoffBusy,
                     ...(manufacturingError === undefined
                       ? {}
                       : { error: manufacturingError }),
+                    ...(handoff === undefined ? {} : { handoff }),
                     onGenerate: () => void runManufacturing('generate'),
                     onCheck: () => void runManufacturing('check'),
+                    onHandoff: () => void runHandoff(),
                   }
             }
           />

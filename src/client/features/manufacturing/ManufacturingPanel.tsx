@@ -1,10 +1,13 @@
-import type { WorkspaceNode } from '../../api.js'
+import type { ManufacturingHandoff, WorkspaceNode } from '../../api.js'
 
 export interface ManufacturingController {
   busy: boolean
+  handoffBusy: boolean
   error?: string
+  handoff?: ManufacturingHandoff
   onGenerate: () => void
   onCheck: () => void
+  onHandoff: () => void
 }
 
 function formatTime(value: string): string {
@@ -30,6 +33,7 @@ export function ManufacturingPanel({
 }) {
   const record = node.manufacturing
   const check = record?.check
+  const dfm = record?.dfm
 
   return (
     <section className="hermod-manufacturing-panel" aria-label="制造包">
@@ -100,6 +104,47 @@ export function ManufacturingPanel({
               <em>{formatBytes(record.files.position.bytes)}</em>
             </li>
           </ul>
+          {dfm === undefined ? null : (
+            <section className="hermod-manufacturing-dfm" aria-label="DFM 预检">
+              <strong>DFM 预检</strong>
+              <ul>
+                <li>
+                  板框：
+                  {dfm.board === undefined
+                    ? '未检查'
+                    : `${dfm.board.widthMm} × ${dfm.board.heightMm} mm · ${
+                        dfm.board.closed ? '闭合' : '未闭合'
+                      }`}
+                </li>
+                <li>
+                  拼板：
+                  {dfm.panel?.checked === true
+                    ? `${dfm.panel.columns ?? 0} × ${dfm.panel.rows ?? 0} = ${
+                        dfm.panel.count ?? 0
+                      } 片 · 利用率 ${Math.round((dfm.panel.utilization ?? 0) * 100)}%`
+                    : '未配置'}
+                </li>
+                <li>
+                  阻抗：
+                  {dfm.impedance?.checked === true
+                    ? `${dfm.impedance.rules?.length ?? 0} 条规则 · ${
+                        dfm.impedance.rules?.filter((rule) => rule.passed).length ?? 0
+                      } 通过`
+                    : '未配置'}
+                </li>
+              </ul>
+              {dfm.errors.length === 0 ? null : (
+                <ul className="hermod-errors">
+                  {dfm.errors.map((entry, index) => (
+                    <li key={`dfm-${entry.code}.${index}`}>
+                      <code>{entry.code}</code>
+                      <span>{entry.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
           {check === undefined ? null : (
             <>
               <p className="hermod-tree-hint">
@@ -124,6 +169,23 @@ export function ManufacturingPanel({
                     </li>
                   ))}
                 </ul>
+              )}
+              <div className="hermod-tree-actions">
+                <button
+                  type="button"
+                  className="hermod-button"
+                  disabled={check.passed !== true || controller.handoffBusy}
+                  onClick={controller.onHandoff}
+                >
+                  {controller.handoffBusy ? '生成中…' : '生成交付清单'}
+                </button>
+              </div>
+              {controller.handoff === undefined ? null : (
+                <p className="hermod-tree-hint">
+                  交付清单：{controller.handoff.files.length} 个文件 ·{' '}
+                  {controller.handoff.totals.bytes} B · SHA-256 ·{' '}
+                  {controller.handoff.quantity} 片 · 仅保存在本机，尚未上传板厂。
+                </p>
               )}
             </>
           )}

@@ -593,6 +593,45 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                 sideCounts: { top: 1, bottom: 0 },
               },
             },
+            dfm: {
+              passed: true,
+              checkedAt: NOW,
+              tool: 'thor_check_dfm',
+              libraryVersion: 'hermod-thor-dfm@0.1.0',
+              board: {
+                segments: 4,
+                closedPrimitives: 1,
+                closed: true,
+                widthMm: 20,
+                heightMm: 20,
+                bboxAreaMm2: 400,
+              },
+              panel: {
+                checked: true,
+                widthMm: 100,
+                heightMm: 100,
+                columns: 4,
+                rows: 4,
+                count: 16,
+                utilization: 0.64,
+              },
+              impedance: {
+                checked: true,
+                rules: [
+                  {
+                    name: 'USB',
+                    traceWidthMm: 0.3,
+                    targetOhm: 50,
+                    toleranceOhm: 5,
+                    computedOhm: 53.5,
+                    passed: true,
+                  },
+                ],
+              },
+              checks: [{ code: 'EDGE_CUTS', passed: true, detail: '4 segments' }],
+              errors: [],
+              warnings: [],
+            },
             check,
           }
           manufacturingRecord = record
@@ -605,6 +644,31 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
             },
           }
         }
+        case 'canvas.manufacturing.handoff':
+          return {
+            ok: true,
+            value: {
+              handoff: {
+                generatedAt: NOW,
+                packageGeneratedAt: NOW,
+                boardPath: '/boards/board.kicad_pcb',
+                quantity: 5,
+                transport: 'local',
+                checksumAlgorithm: 'sha256',
+                files: [
+                  {
+                    name: 'board.kicad_pcb',
+                    path: '/boards/board.kicad_pcb',
+                    bytes: 10,
+                    sha256: 'a'.repeat(64),
+                  },
+                ],
+                totals: { files: 1, bytes: 10 },
+                note: 'local only',
+              },
+              snapshot: { ...canvas, revision: canvas.revision + 1 },
+            },
+          }
         case 'canvas.selection.types':
           return {
             ok: true,
@@ -1826,6 +1890,26 @@ describe('Hermod canvas panel', () => {
       expect(
         fake.calls.filter((call) => call.endpoint === 'canvas.manufacturing.check'),
       ).toHaveLength(1)
+    })
+
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-manufacturing-dfm')?.textContent).toContain(
+        '拼板',
+      )
+    })
+    expect(view.container.querySelector('.hermod-manufacturing-dfm')?.textContent).toContain('64%')
+
+    fireEvent.click(view.view.getByText('生成交付清单'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.manufacturing.handoff',
+      )
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.manufacturing.handoff')?.payload,
+    ).toMatchObject({ canvasId: 'cv_1' })
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('交付清单已生成')
     })
   })
 

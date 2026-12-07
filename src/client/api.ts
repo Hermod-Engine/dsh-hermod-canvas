@@ -725,6 +725,84 @@ export interface ManufacturingCheckReport {
   }
 }
 
+export interface ManufacturingDfmCheck {
+  code: string
+  passed: boolean
+  detail: string
+}
+
+export interface ManufacturingDfmReport {
+  passed: boolean
+  checkedAt: string
+  tool: string
+  libraryVersion: string
+  board?: {
+    segments: number
+    closedPrimitives: number
+    closed: boolean
+    widthMm: number
+    heightMm: number
+    bboxAreaMm2: number
+    origin?: [number, number]
+  }
+  panel?: {
+    checked: boolean
+    reason?: string
+    widthMm?: number
+    heightMm?: number
+    gapMm?: number
+    edgeRailMm?: number
+    usableWidthMm?: number
+    usableHeightMm?: number
+    columns?: number
+    rows?: number
+    count?: number
+    utilization?: number
+  }
+  impedance?: {
+    checked: boolean
+    reason?: string
+    stackup?: {
+      dielectricHeightMm: number
+      traceThicknessMm: number
+      dielectricConstant: number
+    }
+    rules?: {
+      name?: string
+      net?: string
+      traceWidthMm: number
+      targetOhm: number
+      toleranceOhm: number
+      computedOhm: number
+      passed: boolean
+    }[]
+  }
+  checks: ManufacturingDfmCheck[]
+  errors: ManufacturingIssue[]
+  warnings: ManufacturingIssue[]
+}
+
+export interface ManufacturingHandoffFile {
+  name: string
+  path: string
+  bytes: number
+  sha256: string
+}
+
+export interface ManufacturingHandoff {
+  generatedAt: string
+  packageGeneratedAt: string
+  boardPath: string
+  quantity: number
+  transport: 'local'
+  checksumAlgorithm: 'sha256'
+  files: ManufacturingHandoffFile[]
+  totals: { files: number; bytes: number }
+  panel?: Record<string, unknown>
+  impedance?: Record<string, unknown>
+  note: string
+}
+
 export interface ManufacturingRecord {
   generatedAt: string
   boardPath: string
@@ -733,11 +811,17 @@ export interface ManufacturingRecord {
   files: ManufacturingFiles
   totalBytes: number
   check?: ManufacturingCheckReport
+  dfm?: ManufacturingDfmReport
 }
 
 export interface CanvasManufacturingOutcome {
   record: ManufacturingRecord
   check: ManufacturingCheckReport
+  snapshot: CanvasSnapshot
+}
+
+export interface CanvasManufacturingHandoffOutcome {
+  handoff: ManufacturingHandoff
   snapshot: CanvasSnapshot
 }
 
@@ -1008,6 +1092,12 @@ export interface CanvasApi {
     expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<CanvasManufacturingOutcome>
+  /** Build a checksummed local handoff manifest; never uploads. */
+  manufacturingHandoff(
+    canvasId: string,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasManufacturingHandoffOutcome>
   /** Aggregate selected parts and locked contract BOM rows. */
   bom(canvasId: string, signal?: AbortSignal): Promise<BomAggregate>
   /** Deterministic procurement completeness gate. */
@@ -1491,6 +1581,15 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
     checkManufacturing: (canvasId, expectedRevision, signal) =>
       call<CanvasManufacturingOutcome>(
         'manufacturing.check',
+        {
+          canvasId,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    manufacturingHandoff: (canvasId, expectedRevision, signal) =>
+      call<CanvasManufacturingHandoffOutcome>(
+        'manufacturing.handoff',
         {
           canvasId,
           ...(expectedRevision === undefined ? {} : { expectedRevision }),

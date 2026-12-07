@@ -3716,3 +3716,18 @@
 .hermod-warnings code {
   margin-right: 6px;
 }
+
+.hermod-manufacturing-dfm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, CanvasText 4%, transparent);
+  font-size: 10.5px;
+}
+
+.hermod-manufacturing-dfm ul {
+  margin: 0;
+  padding-left: 16px;
+}
