@@ -13,6 +13,7 @@ import type {
   DrawingArtifact,
   GateCheck,
   ManufacturingHandoff,
+  SelectionReplayPlan,
   SelectionReviewCompareOutcome,
   UpgradeProposal,
   WorkspaceAction,
@@ -138,6 +139,10 @@ export function GraphWorkspace({
   const [compareOutcome, setCompareOutcome] = useState<
     SelectionReviewCompareOutcome | undefined
   >(undefined)
+  const [replayPlan, setReplayPlan] = useState<SelectionReplayPlan | undefined>(undefined)
+  const [replayPlanBusy, setReplayPlanBusy] = useState(false)
+  const [replayBusy, setReplayBusy] = useState(false)
+  const [replayError, setReplayError] = useState<string | undefined>(undefined)
   const [tabRequest, setTabRequest] = useState<
     { tab: InspectorTab; nonce: number } | undefined
   >(undefined)
@@ -304,9 +309,58 @@ export function GraphWorkspace({
     }
   }
 
+  const runReplayPlan = async (otherCanvasId: string): Promise<void> => {
+    if (canvas === undefined) return
+    setReplayPlanBusy(true)
+    setReplayError(undefined)
+    try {
+      setReplayPlan(await api.planSelectionReplay(canvas.id, otherCanvasId))
+    } catch (failure) {
+      setReplayPlan(undefined)
+      setReplayError(failureMessage(failure))
+    } finally {
+      setReplayPlanBusy(false)
+    }
+  }
+
+  const runReplay = async (
+    otherCanvasId: string,
+    cardIds?: string[],
+  ): Promise<void> => {
+    if (canvas === undefined) return
+    setReplayBusy(true)
+    setReplayError(undefined)
+    try {
+      const outcome = await api.applySelectionReplay(
+        canvas.id,
+        otherCanvasId,
+        canvas.revision,
+        cardIds,
+      )
+      onCanvas(outcome.snapshot)
+      setReplayPlan(undefined)
+      setNote(
+        outcome.applied.length === 0
+          ? '没有可回放的选型变更。'
+          : `已从对比画布回放 ${outcome.applied.length} 张卡片的选型。`,
+      )
+      setCompareOutcome(
+        await api.compareSelectionReviews([canvas.id, otherCanvasId]),
+      )
+    } catch (failure) {
+      setReplayPlan(undefined)
+      const conflict = await handleConflict(failure)
+      if (!conflict) setReplayError(failureMessage(failure))
+    } finally {
+      setReplayBusy(false)
+    }
+  }
+
   useEffect(() => {
     setCompareOutcome(undefined)
     setCompareError(undefined)
+    setReplayPlan(undefined)
+    setReplayError(undefined)
   }, [canvas?.id])
 
   const filtered = useMemo(
@@ -912,7 +966,13 @@ export function GraphWorkspace({
           outcome={compareOutcome}
           busy={compareBusy}
           error={compareError}
+          plan={replayPlan}
+          planBusy={replayPlanBusy}
+          replayBusy={replayBusy}
+          replayError={replayError}
           onCompare={(otherCanvasId) => void runCompare(otherCanvasId)}
+          onPlan={(otherCanvasId) => void runReplayPlan(otherCanvasId)}
+          onReplay={(otherCanvasId, cardIds) => void runReplay(otherCanvasId, cardIds)}
           onClose={() => setCompareOpen(false)}
         />
       ) : null}

@@ -18,6 +18,9 @@ export function reviewLabel(record: SelectionReviewRecord): string {
   if (record.choice === 'undo') {
     return `撤销切换：${record.selectedMpn ?? '?'}`
   }
+  if (record.choice === 'sync') {
+    return `跨画布回放：${record.previousMpn ?? '?'} → ${record.selectedMpn ?? '?'}`
+  }
   if (record.choice === 'defer') return '暂缓复核'
   return '自由方案'
 }

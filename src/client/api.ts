@@ -320,7 +320,13 @@ export interface DesignAlternate {
   addedAt: string
 }
 
-export type SelectionReviewChoice = 'keep' | 'switch' | 'defer' | 'custom' | 'undo'
+export type SelectionReviewChoice =
+  | 'keep'
+  | 'switch'
+  | 'defer'
+  | 'custom'
+  | 'undo'
+  | 'sync'
 
 /** One persisted selection-review entry on a card contract. */
 export interface SelectionReviewRecord {
@@ -418,6 +424,45 @@ export interface SelectionReviewCompareOutcome {
     cardCount: number
     differingCards: number
   }
+}
+
+/** One card-level action in a cross-canvas replay plan. */
+export interface SelectionReplayAction {
+  key: string
+  cardId: string
+  sourceCardId: string
+  title: string
+  action: 'copy' | 'skip'
+  reason?: string
+  previousMpn?: string
+  sourceMpn: string
+  copySelection: boolean
+  copyAlternates: boolean
+  alternateCount: number
+}
+
+export interface SelectionReplayPlan {
+  sourceCanvasId: string
+  targetCanvasId: string
+  sourceRevision: number
+  targetRevision: number
+  actions: SelectionReplayAction[]
+  summary: {
+    matched: number
+    copyable: number
+    skipped: number
+  }
+}
+
+export interface SelectionReplayOutcome {
+  snapshot: CanvasSnapshot
+  applied: {
+    cardId: string
+    title: string
+    previousMpn?: string
+    selectedMpn: string
+  }[]
+  skipped: SelectionReplayAction[]
 }
 
 export interface SelectionTypeSpec {
@@ -1251,6 +1296,21 @@ export interface CanvasApi {
     canvasIds: string[],
     signal?: AbortSignal,
   ): Promise<SelectionReviewCompareOutcome>
+  /** Read-only plan for replaying one canvas's selections onto another. */
+  planSelectionReplay(
+    canvasId: string,
+    sourceCanvasId: string,
+    cardIds?: string[],
+    signal?: AbortSignal,
+  ): Promise<SelectionReplayPlan>
+  /** Apply a replay plan with revision CAS and `sync` audit records. */
+  applySelectionReplay(
+    canvasId: string,
+    sourceCanvasId: string,
+    expectedRevision?: number,
+    cardIds?: string[],
+    signal?: AbortSignal,
+  ): Promise<SelectionReplayOutcome>
   firmwareCheck(
     canvasId: string,
     expectedRevision?: number,
@@ -1580,6 +1640,33 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
       ),
     compareSelectionReviews: (canvasIds, signal) =>
       call('selection.reviews.compare', { canvasIds }, signal),
+    planSelectionReplay: (canvasId, sourceCanvasId, cardIds, signal) =>
+      call(
+        'selection.reviews.replay.plan',
+        {
+          canvasId,
+          sourceCanvasId,
+          ...(cardIds === undefined ? {} : { cardIds }),
+        },
+        signal,
+      ),
+    applySelectionReplay: (
+      canvasId,
+      sourceCanvasId,
+      expectedRevision,
+      cardIds,
+      signal,
+    ) =>
+      call(
+        'selection.reviews.replay.apply',
+        {
+          canvasId,
+          sourceCanvasId,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+          ...(cardIds === undefined ? {} : { cardIds }),
+        },
+        signal,
+      ),
     addAlternate: (canvasId, cardId, candidate, reason, expectedRevision, signal) =>
       call(
         'selection.alternate',

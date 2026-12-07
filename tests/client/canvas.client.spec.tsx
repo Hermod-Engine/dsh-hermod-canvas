@@ -966,6 +966,48 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
               summary: { canvasCount: 2, cardCount: 1, differingCards: 1 },
             },
           }
+        case 'canvas.selection.reviews.replay.plan':
+          return {
+            ok: true,
+            value: {
+              sourceCanvasId:
+                (payload as { sourceCanvasId?: string }).sourceCanvasId ?? 'cv_2',
+              targetCanvasId: canvas.id,
+              sourceRevision: 1,
+              targetRevision: canvas.revision,
+              actions: [
+                {
+                  key: '主控单元\u0000compute.mcu',
+                  cardId: 'dc_mcu',
+                  sourceCardId: 'dc_mcu_src',
+                  title: '主控单元',
+                  action: 'copy',
+                  previousMpn: 'ESP32-S3-WROOM-1-N8R8',
+                  sourceMpn: 'RP2040',
+                  copySelection: true,
+                  copyAlternates: false,
+                  alternateCount: 0,
+                },
+              ],
+              summary: { matched: 1, copyable: 1, skipped: 0 },
+            },
+          }
+        case 'canvas.selection.reviews.replay.apply':
+          return {
+            ok: true,
+            value: {
+              snapshot: { ...canvas, revision: canvas.revision + 1 },
+              applied: [
+                {
+                  cardId: 'dc_mcu',
+                  title: '主控单元',
+                  previousMpn: 'ESP32-S3-WROOM-1-N8R8',
+                  selectedMpn: 'RP2040',
+                },
+              ],
+              skipped: [],
+            },
+          }
         case 'canvas.firmware.check':
           return {
             ok: true,
@@ -1762,6 +1804,45 @@ describe('Hermod canvas panel', () => {
       )
       expect(view.container.querySelector('.hermod-review-compare-list')?.textContent).toContain(
         'RP2040',
+      )
+    })
+  })
+
+  it('previews and replays a selection from another canvas', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+    fireEvent.click(view.view.getByText('复核对比'))
+    fireEvent.click(view.view.getByText('开始对比'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.selection.reviews.compare',
+      )
+    })
+    fireEvent.click(view.view.getByText('预览回放'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.selection.reviews.replay.plan',
+      )
+      expect(view.container.querySelector('.hermod-replay-plan')?.textContent).toContain(
+        '1 张可回放',
+      )
+    })
+    fireEvent.click(view.view.getByText('回放全部（1 张）'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.selection.reviews.replay.apply',
+      )
+    })
+    expect(
+      fake.calls.find(
+        (call) => call.endpoint === 'canvas.selection.reviews.replay.apply',
+      )?.payload,
+    ).toMatchObject({ canvasId: 'cv_1', sourceCanvasId: 'cv_2' })
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-note')?.textContent).toContain(
+        '已从对比画布回放 1 张卡片的选型',
       )
     })
   })
