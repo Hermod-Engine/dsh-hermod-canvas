@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { fireEvent, waitFor } from '@testing-library/react'
 import type { Plugin } from '@deepseek-ai/cordis'
 import type {
   ClientConnectionRpc,
@@ -1269,6 +1269,23 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
               previews: [{ executor: 'thor', check: 'erc' }],
             },
           }
+        case 'canvas.watch': {
+          const since =
+            payload !== null && typeof payload === 'object' && 'since' in payload
+              ? Number((payload as { since: unknown }).since)
+              : canvas.revision
+          return {
+            ok: true,
+            value: {
+              canvasId: canvas.id,
+              revision: Number.isFinite(since) ? since : canvas.revision,
+              changed: false,
+              state: canvas.state,
+              stage: canvas.stage,
+              updatedAt: canvas.updatedAt,
+            },
+          }
+        }
         default:
           return {
             ok: false,
@@ -1918,47 +1935,62 @@ describe('Hermod canvas panel', () => {
   })
 
   it('adopts revisions committed by another session', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      const { view, fake } = await mountPanel(snapshot())
-      await waitFor(() => {
-        expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
-      })
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
 
-      const original = fake.rpc.call.bind(fake.rpc)
-      fake.rpc.call = (async (
-        channel: string,
-        endpoint: string,
-        payload: unknown,
-        signal?: AbortSignal,
-      ) => {
-        const result = await original(channel, endpoint, payload, signal)
-        if (endpoint === 'canvas.list' && result.ok && Array.isArray(result.value)) {
-          return {
-            ok: true,
-            value: (result.value as { id: string; revision: number }[]).map((entry) =>
-              entry.id === 'cv_1' ? { ...entry, revision: 4 } : entry,
-            ),
-          }
+    const original = fake.rpc.call.bind(fake.rpc)
+    let delivered = false
+    fake.rpc.call = (async (
+      channel: string,
+      endpoint: string,
+      payload: unknown,
+      signal?: AbortSignal,
+    ) => {
+      if (endpoint === 'canvas.watch' && !delivered) {
+        delivered = true
+        return {
+          ok: true,
+          value: {
+            canvasId: 'cv_1',
+            revision: 4,
+            changed: true,
+            state: 'Draft',
+            stage: 'sourcing',
+            updatedAt: NOW,
+          },
         }
-        if (endpoint === 'canvas.get' && result.ok) {
-          return { ok: true, value: { ...(result.value as object), revision: 4 } }
+      }
+      if (endpoint === 'canvas.watch') {
+        const since =
+          payload !== null && typeof payload === 'object' && 'since' in payload
+            ? Number((payload as { since: unknown }).since)
+            : 4
+        return {
+          ok: true,
+          value: {
+            canvasId: 'cv_1',
+            revision: since,
+            changed: false,
+            state: 'Draft',
+            stage: 'sourcing',
+            updatedAt: NOW,
+          },
         }
-        return result
-      }) as typeof fake.rpc.call
+      }
+      const result = await original(channel, endpoint, payload, signal)
+      if (endpoint === 'canvas.get' && result.ok) {
+        return { ok: true, value: { ...(result.value as object), revision: 4 } }
+      }
+      return result
+    }) as typeof fake.rpc.call
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5200)
-      })
-      vi.useRealTimers()
-      await waitFor(() => {
-        expect(view.container.querySelector('.hermod-note')?.textContent).toContain(
-          '已同步到 r4',
-        )
-      })
-    } finally {
-      vi.useRealTimers()
-    }
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-note')?.textContent).toContain(
+        '已同步到 r4',
+      )
+    })
   })
 
   it('previews and replays a selection from another canvas', async () => {

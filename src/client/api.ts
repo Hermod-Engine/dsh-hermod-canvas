@@ -720,6 +720,16 @@ export interface CanvasListItem {
   updatedAt: string
 }
 
+/** Long-poll result from `canvas.watch`. */
+export interface CanvasWatchResult {
+  canvasId: string
+  revision: number
+  changed: boolean
+  state: CanvasLifecycle
+  stage: CanvasStage
+  updatedAt: string
+}
+
 /** Read-only knowledge flywheel metrics returned by `knowledge.metrics`. */
 export interface RecommendationTierStats {
   tier: string
@@ -1234,6 +1244,8 @@ export interface CanvasApi {
   diagnostics(canvasId: string, signal?: AbortSignal): Promise<DiagnosticsOutcome>
   /** Read-only knowledge flywheel metrics (Mimir recommendation adoption). */
   knowledgeMetrics(signal?: AbortSignal): Promise<RecommendationStats>
+  /** Long-poll until the canvas revision changes or the timeout elapses. */
+  watch(canvasId: string, since: number, signal?: AbortSignal): Promise<CanvasWatchResult>
   open(
     input: {
       canvasId?: string
@@ -1587,6 +1599,7 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
     workspace: (canvasId, signal) => call('workspace', { canvasId }, signal),
     diagnostics: (canvasId, signal) => call('diagnostics', { canvasId }, signal),
     knowledgeMetrics: (signal) => call('knowledge.metrics', {}, signal),
+    watch: (canvasId, since, signal) => call('watch', { canvasId, since }, signal),
     open: (input, signal) => call('open', input, signal),
     proposeTree: (canvasId, proposal, expectedRevision, signal) =>
       call(

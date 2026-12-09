@@ -88,8 +88,9 @@ export function HermodCanvas(
     }
   }, [api, canvas?.id, canvas?.revision])
 
-  // Single-identity collaboration: poll the shared store and adopt revisions
-  // committed by another browser session. Best-effort; offline keeps local state.
+  // Single-identity collaboration: long-poll the shared store and adopt
+  // revisions committed by another browser session. Best-effort; offline keeps
+  // local state and retries after a short delay.
   const canvasRevisionRef = useRef<number | undefined>(undefined)
   useEffect(() => {
     canvasRevisionRef.current = canvas?.revision
@@ -97,35 +98,48 @@ export function HermodCanvas(
   useEffect(() => {
     if (canvas === undefined) return
     const canvasId = canvas.id
+    const controller = new AbortController()
     let cancelled = false
-    let inFlight = false
-    const poll = async (): Promise<void> => {
-      if (inFlight || document.hidden) return
-      inFlight = true
-      try {
-        const list = await api.list()
-        if (cancelled) return
-        setCanvases(list)
-        const entry = list.find((item) => item.id === canvasId)
-        const knownRevision = canvasRevisionRef.current
-        if (entry === undefined || entry.revision === knownRevision) return
-        const latest = await api.get(canvasId)
-        if (cancelled || latest.revision === canvasRevisionRef.current) return
-        setCanvas(latest)
-        setError(undefined)
-        setNote(`检测到其他会话更新，已同步到 r${latest.revision}。`)
-      } catch {
-        // Polling is advisory; a transient failure keeps the current snapshot.
-      } finally {
-        inFlight = false
+    const sleep = (ms: number): Promise<void> =>
+      new Promise((resolve) => setTimeout(resolve, ms))
+    const loop = async (): Promise<void> => {
+      while (!cancelled) {
+        const since = canvasRevisionRef.current
+        if (since === undefined) return
+        try {
+          const result = await api.watch(canvasId, since, controller.signal)
+          if (cancelled) return
+          if (result.changed && result.revision !== canvasRevisionRef.current) {
+            const latest = await api.get(canvasId, controller.signal)
+            if (cancelled) return
+            setCanvas(latest)
+            setError(undefined)
+            setNote(`检测到其他会话更新，已同步到 r${latest.revision}。`)
+            try {
+              const list = await api.list(controller.signal)
+              if (!cancelled) setCanvases(list)
+            } catch {
+              // The switcher list is refreshed on the next watch cycle.
+            }
+          } else if (!result.changed) {
+            try {
+              const list = await api.list(controller.signal)
+              if (!cancelled) setCanvases(list)
+            } catch {
+              // Keep watching; list refresh is cosmetic.
+            }
+            await sleep(250)
+          }
+        } catch {
+          if (cancelled || controller.signal.aborted) return
+          await sleep(2000)
+        }
       }
     }
-    const timer = setInterval(() => {
-      void poll()
-    }, 5000)
+    void loop()
     return () => {
       cancelled = true
-      clearInterval(timer)
+      controller.abort()
     }
   }, [api, canvas?.id])
 
