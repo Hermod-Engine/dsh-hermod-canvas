@@ -2,9 +2,11 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
-## 当前状态（M21-F：知识飞轮面板）
+## 当前状态（M23-B：多客户端同步）
 
 已实现：
+
+- 多客户端同步（M23-B，已完成）：画布每 5 秒轮询只读 `canvas.list`（页面隐藏时暂停），当前画布 revision 变化时自动拉取 `canvas.get` 并重载，workspace 随 revision 刷新，顶部提示「检测到其他会话更新，已同步到 rN」。本地写入后的 revision 通过 ref 同步，不会误报；请求失败保留本地快照。真实 DSH 验证：浏览器停留在 r2，另一会话 `revise` 到 r3，7 秒内页面更新为 r3 并显示提示，无控制台错误。
 
 - 知识飞轮（M21-F，已完成）：顶部工作区栏新增「知识飞轮」按钮，打开只读面板，调用 `canvas.knowledge.metrics`（Heimdall → Mimir `recommendationStats`）展示推荐采纳率、采纳/偏离数、过期与分歧目标、按 S/A 分档统计、按目标（stage/field/code）统计与最近偏离列表；面板明确标注「只读，不参与推荐」，数据来自 Kvasir B 级留痕。Mimir 缺失时显示结构化错误。真实 DSH 验证：安装态打开面板显示 `100%` 采纳率、S 档 `1/1`、`sourcing · components` 目标；刷新重新拉取、收起隐藏面板，调用前后画布 revision 不变，无控制台错误。
 - 固件构建（M22-B，已完成）：固件面板在清单/引脚检查之外新增「构建环境」输入（预填契约 `firmwareBuild.environment`）、`clean` 复选框与「运行固件构建」按钮，调用 `canvas.firmware.build`（可带内联构建配置与 `expectedRevision`）。构建结果显示 `BUILD PASS`/`BUILD FAIL`、完成时间、`library_version`、PlatformIO 产物（名称/字节/路径）、错误码与证据；构建配置与结果由 Heimdall 在一次 CAS 中写入契约 `firmwareBuild`/`firmwareBuildResult`。工作区固件产物按检查与构建结果派生 `ready`/`failed`，下一动作可直达「运行固件构建」。真实 DSH 验证：`/tmp/brokkr-native` 构建 `native` 环境通过（`program` 33,432 B），debug 门禁 `brokkr` 证据 `passed`；改为未声明的 `missing-env` 后返回 `ENVIRONMENT_NOT_FOUND`、门禁阻断并生成 Critical 热点，UI 显示 BUILD PASS/FAIL 与产物，无控制台错误。
@@ -90,7 +92,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM 与模拟报价（连续刷新携带最新 revision）、制造包生成与重新检查、DFM 展示与交付清单、模拟板厂报价与下单、选型绑定、选型复核、批量复核、撤销切换、批量撤销、跨画布对比与回放、知识飞轮度量、固件构建、图纸生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁（41 个客户端测试）。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
+`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM 与模拟报价（连续刷新携带最新 revision）、制造包生成与重新检查、DFM 展示与交付清单、模拟板厂报价与下单、选型绑定、选型复核、批量复核、撤销切换、批量撤销、跨画布对比与回放、知识飞轮度量、固件构建、图纸生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁（42 个客户端测试）。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
 
 ## 本地挂载
 

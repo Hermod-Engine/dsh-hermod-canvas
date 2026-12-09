@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
-import { fireEvent, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, waitFor } from '@testing-library/react'
 import type { Plugin } from '@deepseek-ai/cordis'
 import type {
   ClientConnectionRpc,
@@ -1915,6 +1915,50 @@ describe('Hermod canvas panel', () => {
     })
     fireEvent.click(view.view.getByText('收起'))
     expect(view.container.querySelector('.hermod-knowledge-panel')).toBeNull()
+  })
+
+  it('adopts revisions committed by another session', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { view, fake } = await mountPanel(snapshot())
+      await waitFor(() => {
+        expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+      })
+
+      const original = fake.rpc.call.bind(fake.rpc)
+      fake.rpc.call = (async (
+        channel: string,
+        endpoint: string,
+        payload: unknown,
+        signal?: AbortSignal,
+      ) => {
+        const result = await original(channel, endpoint, payload, signal)
+        if (endpoint === 'canvas.list' && result.ok && Array.isArray(result.value)) {
+          return {
+            ok: true,
+            value: (result.value as { id: string; revision: number }[]).map((entry) =>
+              entry.id === 'cv_1' ? { ...entry, revision: 4 } : entry,
+            ),
+          }
+        }
+        if (endpoint === 'canvas.get' && result.ok) {
+          return { ok: true, value: { ...(result.value as object), revision: 4 } }
+        }
+        return result
+      }) as typeof fake.rpc.call
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5200)
+      })
+      vi.useRealTimers()
+      await waitFor(() => {
+        expect(view.container.querySelector('.hermod-note')?.textContent).toContain(
+          '已同步到 r4',
+        )
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('previews and replays a selection from another canvas', async () => {

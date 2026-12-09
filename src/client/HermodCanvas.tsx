@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   CanvasCandidate,
@@ -87,6 +87,47 @@ export function HermodCanvas(
       cancelled = true
     }
   }, [api, canvas?.id, canvas?.revision])
+
+  // Single-identity collaboration: poll the shared store and adopt revisions
+  // committed by another browser session. Best-effort; offline keeps local state.
+  const canvasRevisionRef = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    canvasRevisionRef.current = canvas?.revision
+  }, [canvas?.revision])
+  useEffect(() => {
+    if (canvas === undefined) return
+    const canvasId = canvas.id
+    let cancelled = false
+    let inFlight = false
+    const poll = async (): Promise<void> => {
+      if (inFlight || document.hidden) return
+      inFlight = true
+      try {
+        const list = await api.list()
+        if (cancelled) return
+        setCanvases(list)
+        const entry = list.find((item) => item.id === canvasId)
+        const knownRevision = canvasRevisionRef.current
+        if (entry === undefined || entry.revision === knownRevision) return
+        const latest = await api.get(canvasId)
+        if (cancelled || latest.revision === canvasRevisionRef.current) return
+        setCanvas(latest)
+        setError(undefined)
+        setNote(`检测到其他会话更新，已同步到 r${latest.revision}。`)
+      } catch {
+        // Polling is advisory; a transient failure keeps the current snapshot.
+      } finally {
+        inFlight = false
+      }
+    }
+    const timer = setInterval(() => {
+      void poll()
+    }, 5000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [api, canvas?.id])
 
   useEffect(() => {
     const controller = new AbortController()
