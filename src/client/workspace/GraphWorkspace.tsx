@@ -11,8 +11,10 @@ import type {
   DesignCardStatus,
   DesignEdgeKind,
   DrawingArtifact,
+  FirmwareBuildConfig,
   GateCheck,
   ManufacturingHandoff,
+  RecommendationStats,
   SelectionReplayPlan,
   SelectionReviewCompareOutcome,
   UpgradeProposal,
@@ -25,6 +27,7 @@ import { WorkspaceHeader } from './WorkspaceHeader.js'
 import { SearchPanel } from './SearchPanel.js'
 import { HistoryPanel } from './HistoryPanel.js'
 import { ReviewComparePanel } from './ReviewComparePanel.js'
+import { KnowledgePanel } from './KnowledgePanel.js'
 import type { WorkspaceSearchHit } from '../graph/search.js'
 import { Navigator } from './Navigator.js'
 import { Inspector } from './Inspector.js'
@@ -128,6 +131,12 @@ export function GraphWorkspace({
   const [boardQuote, setBoardQuote] = useState<BoardHouseQuote | undefined>(undefined)
   const [boardOrder, setBoardOrder] = useState<BoardHouseOrder | undefined>(undefined)
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false)
+  const [knowledgeOpen, setKnowledgeOpen] = useState(false)
+  const [knowledgeBusy, setKnowledgeBusy] = useState(false)
+  const [knowledgeStats, setKnowledgeStats] = useState<RecommendationStats | undefined>(
+    undefined,
+  )
+  const [knowledgeError, setKnowledgeError] = useState<string | undefined>(undefined)
   const [decisionBusy, setDecisionBusy] = useState<string | undefined>(undefined)
   const [reviewBusy, setReviewBusy] = useState<'keep' | 'defer' | undefined>(undefined)
   const [reviewError, setReviewError] = useState<string | undefined>(undefined)
@@ -720,6 +729,27 @@ export function GraphWorkspace({
     }
   }
 
+  const runFirmwareBuild = async (config: FirmwareBuildConfig): Promise<void> => {
+    if (canvas === undefined) return
+    setFirmwareBusy(true)
+    setFirmwareError(undefined)
+    try {
+      const outcome = await api.firmwareBuild(canvas.id, config, canvas.revision)
+      onCanvas(outcome.snapshot)
+      setNote(
+        outcome.build === undefined
+          ? `固件检查失败，未执行构建：${outcome.report.errors[0]?.message ?? '存在错误。'}`
+          : outcome.build.passed
+            ? `固件构建通过：${outcome.build.tool}`
+            : `固件构建失败：${outcome.build.errors[0]?.message ?? '存在错误。'}`,
+      )
+    } catch (failure) {
+      if (!(await handleConflict(failure))) setFirmwareError(failureMessage(failure))
+    } finally {
+      setFirmwareBusy(false)
+    }
+  }
+
   const runManufacturing = async (mode: 'generate' | 'check'): Promise<void> => {
     if (canvas === undefined) return
     setManufacturingBusy(true)
@@ -848,6 +878,16 @@ export function GraphWorkspace({
       }
       return
     }
+    if (command.type === 'build-firmware') {
+      selectNode('node:artifact:firmware')
+      setTabRequest({ tab: 'firmware', nonce: Date.now() })
+      if (projection?.nodes.some(
+        (node) => node.id === 'node:artifact:firmware' && node.source !== undefined,
+      )) {
+        void runFirmwareBuild({})
+      }
+      return
+    }
     if (command.type === 'generate-manufacturing') {
       selectNode('node:artifact:manufacturing')
       void runManufacturing('generate')
@@ -901,6 +941,28 @@ export function GraphWorkspace({
     setNote('该动作暂未接入。')
   }
 
+  const runKnowledgeMetrics = (): void => {
+    if (knowledgeBusy) return
+    setKnowledgeBusy(true)
+    void api
+      .knowledgeMetrics()
+      .then((stats) => {
+        setKnowledgeStats(stats)
+        setKnowledgeError(undefined)
+      })
+      .catch((failure: unknown) => {
+        setKnowledgeStats(undefined)
+        setKnowledgeError(failureMessage(failure))
+      })
+      .finally(() => setKnowledgeBusy(false))
+  }
+
+  const toggleKnowledge = (): void => {
+    const next = !knowledgeOpen
+    setKnowledgeOpen(next)
+    if (next) runKnowledgeMetrics()
+  }
+
   const runDiagnostics = (): void => {
     if (canvas === undefined || diagnosticsBusy) return
     setDiagnosticsBusy(true)
@@ -938,6 +1000,8 @@ export function GraphWorkspace({
         historyOpen={historyOpen}
         onToggleCompare={() => setCompareOpen((value) => !value)}
         compareOpen={compareOpen}
+        onToggleKnowledge={toggleKnowledge}
+        knowledgeOpen={knowledgeOpen}
         onDiagnostics={runDiagnostics}
         diagnosticsBusy={diagnosticsBusy}
         onRefresh={() => {
@@ -953,6 +1017,15 @@ export function GraphWorkspace({
             .finally(() => setLoading(false))
         }}
       />
+      {knowledgeOpen ? (
+        <KnowledgePanel
+          stats={knowledgeStats}
+          busy={knowledgeBusy}
+          error={knowledgeError}
+          onRefresh={runKnowledgeMetrics}
+          onClose={() => setKnowledgeOpen(false)}
+        />
+      ) : null}
       {historyOpen ? (
         <HistoryPanel
           history={canvas?.history ?? []}
@@ -1116,6 +1189,12 @@ export function GraphWorkspace({
                     ...(firmwareError === undefined ? {} : { error: firmwareError }),
                     onSavePath: (path) => void applyContract({ firmwarePath: path }),
                     onRunCheck: () => void runFirmwareCheck(),
+                    onRunBuild: (config) => void runFirmwareBuild(config),
+                    ...(canvas.contract.firmwareBuild !== null &&
+                    typeof canvas.contract.firmwareBuild === 'object' &&
+                    !Array.isArray(canvas.contract.firmwareBuild)
+                      ? { config: canvas.contract.firmwareBuild as FirmwareBuildConfig }
+                      : {}),
                   }
             }
             manufacturing={

@@ -559,6 +559,58 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
               }),
             },
           }
+        case 'canvas.knowledge.metrics':
+          return {
+            ok: true,
+            value: {
+              version: 'hermod-recommendation-stats@0.1.0',
+              generatedAt: NOW,
+              staleDays: 30,
+              tracePaths: ['/tmp/kvasir-traces.jsonl'],
+              totals: {
+                recommended: 4,
+                adopted: 3,
+                deviated: 1,
+                adoptionRate: 0.75,
+                deviationRate: 0.25,
+              },
+              byTier: [
+                { tier: 'S', recommended: 2, adopted: 2, deviated: 0, adoptionRate: 1 },
+                { tier: 'A', recommended: 2, adopted: 1, deviated: 1, adoptionRate: 0.5 },
+              ],
+              targets: [
+                {
+                  stage: 'sourcing',
+                  field: 'components',
+                  code: '',
+                  recommended: 1,
+                  adopted: 1,
+                  deviated: 0,
+                  adoptionRate: 1,
+                  chosenOptions: ['manual_supply'],
+                  recommendedOptions: ['manual_supply'],
+                  divergent: false,
+                  firstSeenAt: NOW,
+                  lastSeenAt: NOW,
+                  ageDays: 2,
+                  stale: false,
+                },
+              ],
+              deviations: [
+                {
+                  at: NOW,
+                  stage: 'sourcing',
+                  field: 'powerBudget',
+                  recommendedOptionId: 'increase_source',
+                  chosenOptionId: 'reduce_load',
+                  tier: 'A',
+                },
+              ],
+              deviationCount: 1,
+              staleTargets: 0,
+              divergentTargets: 0,
+            },
+          }
         case 'canvas.tree.propose':
           return { ok: true, value: { ...canvas, revision: canvas.revision + 1, tree: TREE } }
         case 'canvas.manufacturing.generate':
@@ -1038,6 +1090,32 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                   unused: 0,
                 },
                 checkedAt: NOW,
+              },
+            },
+          }
+        case 'canvas.firmware.build':
+          return {
+            ok: true,
+            value: {
+              snapshot: { ...canvas, revision: canvas.revision + 1 },
+              report: {
+                passed: true,
+                library_version: 'hermod-firmware-check@0.2.0',
+                errors: [],
+                evidence: [],
+                manifest: { language: 'c', target: 'esp32-s3', entry: 'src/main.c', sources: [] },
+                checkedAt: NOW,
+              },
+              build: {
+                passed: true,
+                tool: 'brokkr_firmware_build',
+                library_version: 'hermod-brokkr-platformio@0.1.0',
+                errors: [],
+                evidence: [{ kind: 'artifact', detail: 'program (33432 bytes)' }],
+                details: {
+                  artifacts: [{ environment: 'native', name: 'program', bytes: 33432 }],
+                },
+                completedAt: NOW,
               },
             },
           }
@@ -1808,6 +1886,37 @@ describe('Hermod canvas panel', () => {
     })
   })
 
+  it('shows read-only knowledge flywheel metrics', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+    fireEvent.click(view.view.getByRole('button', { name: '知识飞轮' }))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain(
+        'canvas.knowledge.metrics',
+      )
+    })
+    await waitFor(() => {
+      const text = view.container.querySelector('.hermod-knowledge-panel')?.textContent ?? ''
+      expect(text).toContain('75%')
+      expect(text).toContain('S 档')
+      expect(text).toContain('2/2 采纳')
+      expect(text).toContain('sourcing · components')
+      expect(text).toContain('推荐 increase_source → 选择 reduce_load')
+    })
+    // Re-open refetches; closing hides the panel.
+    fireEvent.click(view.view.getByText('刷新'))
+    await waitFor(() => {
+      const calls = fake.calls.filter(
+        (call) => call.endpoint === 'canvas.knowledge.metrics',
+      )
+      expect(calls).toHaveLength(2)
+    })
+    fireEvent.click(view.view.getByText('收起'))
+    expect(view.container.querySelector('.hermod-knowledge-panel')).toBeNull()
+  })
+
   it('previews and replays a selection from another canvas', async () => {
     const { view, fake } = await mountPanel(snapshot())
     await waitFor(() => {
@@ -2268,6 +2377,17 @@ describe('Hermod canvas panel', () => {
         },
         checkedAt: NOW,
       },
+      firmwareBuild: {
+        passed: true,
+        tool: 'brokkr_firmware_build',
+        library_version: 'hermod-brokkr-platformio@0.1.0',
+        errors: [],
+        evidence: [{ kind: 'artifact', detail: 'program (33432 bytes)' }],
+        details: {
+          artifacts: [{ environment: 'native', name: 'program', bytes: 33432 }],
+        },
+        completedAt: NOW,
+      },
     }
     const workspace = {
       ...WORKSPACE,
@@ -2315,6 +2435,23 @@ describe('Hermod canvas panel', () => {
     expect(
       fake.calls.find((call) => call.endpoint === 'canvas.firmware.check')?.payload,
     ).toMatchObject({ canvasId: 'cv_1' })
+
+    fireEvent.change(view.view.getByLabelText('PlatformIO 构建环境'), {
+      target: { value: 'native' },
+    })
+    fireEvent.click(view.view.getByText('运行固件构建'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.firmware.build')
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.firmware.build')?.payload,
+    ).toMatchObject({
+      canvasId: 'cv_1',
+      build: { environment: 'native', clean: false },
+    })
+    expect(view.container.querySelector('.hermod-firmware-panel')?.textContent).toContain(
+      'BUILD PASS',
+    )
   })
 
   it('generates and re-checks a manufacturing package', async () => {

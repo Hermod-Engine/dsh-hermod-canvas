@@ -3856,6 +3856,75 @@
   background: color-mix(in srgb, CanvasText 3%, transparent);
 }
 
+.hermod-knowledge-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 12px;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+  background: color-mix(in srgb, CanvasText 3%, transparent);
+}
+
+.hermod-knowledge-panel > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hermod-knowledge-panel > header > span {
+  color: color-mix(in srgb, CanvasText 62%, transparent);
+  font-size: 9.5px;
+}
+
+.hermod-knowledge-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 10.5px;
+  color: color-mix(in srgb, CanvasText 62%, transparent);
+}
+
+.hermod-knowledge-totals b {
+  color: CanvasText;
+  font-size: 12px;
+  margin-right: 3px;
+}
+
+.hermod-knowledge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hermod-knowledge-list > li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, CanvasText 4%, transparent);
+  border-left: 2px solid color-mix(in srgb, #4f81bd 70%, transparent);
+  font-size: 10.5px;
+}
+
+.hermod-knowledge-list > li[data-stale] {
+  border-left-color: color-mix(in srgb, #e0a63a 70%, transparent);
+}
+
+.hermod-knowledge-list > li[data-divergent] {
+  border-left-color: color-mix(in srgb, #c0504d 70%, transparent);
+}
+
+.hermod-knowledge-list > li > span {
+  color: color-mix(in srgb, CanvasText 62%, transparent);
+  font-size: 9.5px;
+}
+
 .hermod-review-compare > header {
   display: flex;
   align-items: center;

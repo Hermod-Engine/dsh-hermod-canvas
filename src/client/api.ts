@@ -720,6 +720,61 @@ export interface CanvasListItem {
   updatedAt: string
 }
 
+/** Read-only knowledge flywheel metrics returned by `knowledge.metrics`. */
+export interface RecommendationTierStats {
+  tier: string
+  recommended: number
+  adopted: number
+  deviated: number
+  adoptionRate: number
+}
+
+export interface RecommendationTargetStats {
+  stage: string
+  field: string
+  code: string
+  recommended: number
+  adopted: number
+  deviated: number
+  adoptionRate: number
+  chosenOptions: string[]
+  recommendedOptions: string[]
+  divergent: boolean
+  firstSeenAt: string
+  lastSeenAt: string
+  ageDays: number
+  stale: boolean
+}
+
+export interface RecommendationDeviation {
+  at: string
+  stage: string
+  field: string
+  recommendedOptionId: string
+  chosenOptionId: string
+  tier: string
+}
+
+export interface RecommendationStats {
+  version: string
+  generatedAt: string
+  staleDays: number
+  tracePaths: string[]
+  totals: {
+    recommended: number
+    adopted: number
+    deviated: number
+    adoptionRate: number
+    deviationRate: number
+  }
+  byTier: RecommendationTierStats[]
+  targets: RecommendationTargetStats[]
+  deviations: RecommendationDeviation[]
+  deviationCount: number
+  staleTargets: number
+  divergentTargets: number
+}
+
 /** Local-only diagnostic bundle returned by `canvas.diagnostics`. */
 export interface DiagnosticsOutcome {
   filename: string
@@ -794,6 +849,30 @@ export interface FirmwareCheckReport {
 export interface CanvasFirmwareOutcome {
   snapshot: CanvasSnapshot
   report: FirmwareCheckReport
+}
+
+export interface FirmwareBuildResult {
+  passed: boolean
+  tool: string
+  library_version: string
+  errors: FirmwareCheckError[]
+  evidence: FirmwareCheckEvidence[]
+  details: Record<string, unknown>
+  completedAt: string
+}
+
+export interface FirmwareBuildConfig {
+  projectDir?: string
+  environment?: string
+  clean?: boolean
+  timeoutSeconds?: number
+  pioPath?: string
+}
+
+export interface CanvasFirmwareBuildOutcome {
+  snapshot: CanvasSnapshot
+  report: FirmwareCheckReport
+  build?: FirmwareBuildResult
 }
 
 export interface WorkspaceDrawingRecord {
@@ -1049,6 +1128,8 @@ export interface WorkspaceNode {
   drawing?: WorkspaceDrawingRecord
   /** Persisted firmware check report for the firmware artifact. */
   firmwareCheck?: FirmwareCheckReport
+  /** Persisted PlatformIO build result for the firmware artifact. */
+  firmwareBuild?: FirmwareBuildResult
   /** Persisted manufacturing package index for the manufacturing artifact. */
   manufacturing?: ManufacturingRecord
   orphaned?: boolean
@@ -1093,6 +1174,7 @@ export type WorkspaceActionCommand =
   | { type: 'generate-drawing'; artifact: WorkspaceArtifactKind }
   | { type: 'generate-manufacturing' }
   | { type: 'check-firmware' }
+  | { type: 'build-firmware' }
   | { type: 'open-debug'; caseId: string }
   | { type: 'review-bom'; mpn?: string }
   | { type: 'propose-tree' }
@@ -1150,6 +1232,8 @@ export interface CanvasApi {
   get(canvasId: string, signal?: AbortSignal): Promise<CanvasSnapshot>
   workspace(canvasId: string, signal?: AbortSignal): Promise<WorkspaceProjection>
   diagnostics(canvasId: string, signal?: AbortSignal): Promise<DiagnosticsOutcome>
+  /** Read-only knowledge flywheel metrics (Mimir recommendation adoption). */
+  knowledgeMetrics(signal?: AbortSignal): Promise<RecommendationStats>
   open(
     input: {
       canvasId?: string
@@ -1316,6 +1400,13 @@ export interface CanvasApi {
     expectedRevision?: number,
     signal?: AbortSignal,
   ): Promise<CanvasFirmwareOutcome>
+  /** Run the manifest check, then build through Brokkr (PlatformIO). */
+  firmwareBuild(
+    canvasId: string,
+    build?: FirmwareBuildConfig,
+    expectedRevision?: number,
+    signal?: AbortSignal,
+  ): Promise<CanvasFirmwareBuildOutcome>
   /** Export Gerber/drill/position files and persist the manufacturing package. */
   generateManufacturing(
     canvasId: string,
@@ -1495,6 +1586,7 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
     get: (canvasId, signal) => call('get', { canvasId }, signal),
     workspace: (canvasId, signal) => call('workspace', { canvasId }, signal),
     diagnostics: (canvasId, signal) => call('diagnostics', { canvasId }, signal),
+    knowledgeMetrics: (signal) => call('knowledge.metrics', {}, signal),
     open: (input, signal) => call('open', input, signal),
     proposeTree: (canvasId, proposal, expectedRevision, signal) =>
       call(
@@ -1579,6 +1671,16 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
         'firmware.check',
         {
           canvasId,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        signal,
+      ),
+    firmwareBuild: (canvasId, build, expectedRevision, signal) =>
+      call(
+        'firmware.build',
+        {
+          canvasId,
+          ...(build === undefined ? {} : { build }),
           ...(expectedRevision === undefined ? {} : { expectedRevision }),
         },
         signal,

@@ -25,6 +25,8 @@ export function WorkspaceHeader({
   historyOpen,
   onToggleCompare,
   compareOpen,
+  onToggleKnowledge,
+  knowledgeOpen,
   onDiagnostics,
   diagnosticsBusy,
 }: {
@@ -44,6 +46,8 @@ export function WorkspaceHeader({
   historyOpen: boolean
   onToggleCompare: () => void
   compareOpen: boolean
+  onToggleKnowledge: () => void
+  knowledgeOpen: boolean
 }) {
   return (
     <header className="hermod-workspace-head">
@@ -84,6 +88,14 @@ export function WorkspaceHeader({
           onClick={onToggleCompare}
         >
           复核对比
+        </button>
+        <button
+          type="button"
+          className="hermod-button"
+          data-active={knowledgeOpen || undefined}
+          onClick={onToggleKnowledge}
+        >
+          知识飞轮
         </button>
         <button
           type="button"
