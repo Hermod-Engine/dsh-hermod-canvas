@@ -18,8 +18,10 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "lib",
-    "README.md"
+    "README.md",
+    "README.zh.md",
+    "README.fr.md",
+    "lib"
   ],
   "engines": {
     "dsh": ">=0.2.2-rc.5 <0.3.0",
@@ -95,5 +97,18 @@
   },
   "dependencies": {
     "three": "0.187.0"
+  },
+  "keywords": [
+    "hermod",
+    "dsh",
+    "deepseek-harness",
+    "canvas",
+    "react",
+    "ui",
+    "eda"
+  ],
+  "homepage": "https://github.com/Hermod-Engine/dsh-hermod-canvas#readme",
+  "bugs": {
+    "url": "https://github.com/Hermod-Engine/dsh-hermod-canvas/issues"
   }
 }
