@@ -8,6 +8,12 @@
 
 Hermod's dedicated design canvas (DSH web client plugin). It turns "proposal → component selection → electronics → mechanics → cross-domain → reflux" into a draggable main panel: product requirements are entered through a form, while the remaining interactions center on module drag-and-drop, CCS decision cards, and a persistent proposal revision input.
 
+## Architecture
+
+[![Canvas workspace data flow](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-canvas/main/docs/diagrams/workspace-flow.en.svg)](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-canvas/main/docs/diagrams/workspace-flow.en.svg)
+
+*RPC endpoints feed the snapshot and workspace projection; one selection model drives the graph, Inspector, drawing drawers and evidence linking.*
+
 ## Current status (M23-E: real-time change push)
 
 Implemented:

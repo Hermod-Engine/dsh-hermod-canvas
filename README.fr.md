@@ -8,6 +8,12 @@
 
 Canevas de conception dédié de Hermod (plugin client web DSH). Il transforme « proposition → sélection de composants → électronique → mécanique → inter-domaines → reflux » en un panneau principal glisser-déposer : les exigences produit se saisissent dans un formulaire, et le reste des interactions repose sur le glisser-déposer de modules, les cartes de décision CCS et un champ permanent de révision de proposition.
 
+## Architecture
+
+[![Flux de données de l’espace canevas](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-canvas/main/docs/diagrams/workspace-flow.fr.svg)](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-canvas/main/docs/diagrams/workspace-flow.fr.svg)
+
+*Les points RPC alimentent l'instantané et la projection ; un seul modèle de sélection pilote le graphe, l'Inspector, les tiroirs de plans et la liaison des preuves.*
+
 ## État actuel (M23-E : diffusion des changements en temps réel)
 
 Implémenté :

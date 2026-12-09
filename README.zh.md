@@ -8,6 +8,12 @@
 
 Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 选型 → 电子 → 机械 → 跨域 → 回流」做成一个可拖拽的主面板：产品需求用表单填写，其余交互以模块拖拽、CCS 决策卡片和常驻的提案修订输入框为主。
 
+## 架构
+
+[![画布工作区数据流](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-canvas/main/docs/diagrams/workspace-flow.zh.svg)](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-canvas/main/docs/diagrams/workspace-flow.zh.svg)
+
+*RPC 端点驱动快照与工作区投影；单一选择模型贯穿图、Inspector、图纸抽屉与证据联动。*
+
 ## 当前状态（M23-E：实时变更推送）
 
 已实现：
