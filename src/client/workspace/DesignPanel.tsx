@@ -1,6 +1,7 @@
 import type {
   CanvasBoardOutcome,
   CanvasDesignOutcome,
+  CanvasStepOutcome,
   DesignSpecView,
 } from '../api.js'
 
@@ -9,12 +10,16 @@ export interface DesignController {
   specBusy: boolean
   busy: boolean
   boardBusy: boolean
+  stepBusy: boolean
   error: string | undefined
   outcome: CanvasDesignOutcome | undefined
   boardOutcome: CanvasBoardOutcome | undefined
+  stepOutcome: CanvasStepOutcome | undefined
+  boardAvailable: boolean
   onLoadSpec: () => void
   onGenerate: () => void
   onGenerateBoard: () => void
+  onGenerateStep: () => void
 }
 
 function warningCount(details: Record<string, unknown>, check: 'erc' | 'drc'): number | undefined {
@@ -34,6 +39,7 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
   const spec = controller.spec
   const schematic = controller.outcome
   const board = controller.boardOutcome
+  const step = controller.stepOutcome
 
   return (
     <div className="hermod-inspector-section hermod-design-panel">
@@ -65,6 +71,20 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
           onClick={controller.onGenerateBoard}
         >
           {controller.boardBusy ? '正在生成 PCB…' : '生成 PCB'}
+        </button>
+        <button
+          type="button"
+          className="hermod-button"
+          disabled={
+            controller.busy ||
+            controller.boardBusy ||
+            controller.stepBusy ||
+            !controller.boardAvailable
+          }
+          title={controller.boardAvailable ? undefined : '先生成 PCB'}
+          onClick={controller.onGenerateStep}
+        >
+          {controller.stepBusy ? '正在导出 STEP…' : '生成 STEP'}
         </button>
       </div>
       {controller.error === undefined ? null : (
@@ -179,6 +199,41 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
           {board.generation.errors.length === 0 ? null : (
             <ul className="hermod-design-list" data-tone="critical">
               {board.generation.errors.map((error) => (
+                <li key={`${error.code}:${error.message}`}>
+                  <code>{error.code}</code>
+                  <span>{error.message}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {step === undefined ? null : (
+        <section className="hermod-inspector-section">
+          <strong>STEP 生成结果</strong>
+          <dl className="hermod-inspector-facts">
+            <div>
+              <dt>状态</dt>
+              <dd>{step.generation.passed ? 'PASS' : 'FAIL'}</dd>
+            </div>
+            <div>
+              <dt>工具</dt>
+              <dd>{step.generation.tool}</dd>
+            </div>
+            <div>
+              <dt>STEP</dt>
+              <dd>{step.stepPath}</dd>
+            </div>
+            {typeof step.generation.details.bytes === 'number' ? (
+              <div>
+                <dt>字节</dt>
+                <dd>{step.generation.details.bytes}</dd>
+              </div>
+            ) : null}
+          </dl>
+          {step.generation.errors.length === 0 ? null : (
+            <ul className="hermod-design-list" data-tone="critical">
+              {step.generation.errors.map((error) => (
                 <li key={`${error.code}:${error.message}`}>
                   <code>{error.code}</code>
                   <span>{error.message}</span>

@@ -3,6 +3,7 @@ import type {
   CanvasApi,
   CanvasBoardOutcome,
   CanvasDesignOutcome,
+  CanvasStepOutcome,
   CanvasDrawingPreview,
   CanvasListItem,
   CanvasSnapshot,
@@ -127,10 +128,14 @@ export function GraphWorkspace({
   const [designSpecBusy, setDesignSpecBusy] = useState(false)
   const [designBusy, setDesignBusy] = useState(false)
   const [designBoardBusy, setDesignBoardBusy] = useState(false)
+  const [designStepBusy, setDesignStepBusy] = useState(false)
   const [designError, setDesignError] = useState<string | undefined>(undefined)
   const [designOutcome, setDesignOutcome] = useState<CanvasDesignOutcome | undefined>(undefined)
   const [designBoardOutcome, setDesignBoardOutcome] = useState<
     CanvasBoardOutcome | undefined
+  >(undefined)
+  const [designStepOutcome, setDesignStepOutcome] = useState<
+    CanvasStepOutcome | undefined
   >(undefined)
   const [firmwareBusy, setFirmwareBusy] = useState(false)
   const [firmwareError, setFirmwareError] = useState<string | undefined>(undefined)
@@ -245,6 +250,7 @@ export function GraphWorkspace({
     setDesignError(undefined)
     setDesignOutcome(undefined)
     setDesignBoardOutcome(undefined)
+    setDesignStepOutcome(undefined)
   }, [canvas?.id])
 
   const messageOf = (failure: unknown): string =>
@@ -294,6 +300,23 @@ export function GraphWorkspace({
       setDesignError(messageOf(failure))
     } finally {
       setDesignBoardBusy(false)
+    }
+  }
+
+  const generateStep = async (): Promise<void> => {
+    if (canvas === undefined) return
+    setDesignStepBusy(true)
+    try {
+      const outcome = await api.generateStep(canvas.id)
+      setDesignStepOutcome(outcome)
+      setDesignSpec(outcome.spec)
+      setDesignError(undefined)
+      setNote(`已导出 STEP：${outcome.stepPath}`)
+      onCanvas(outcome.snapshot)
+    } catch (failure) {
+      setDesignError(messageOf(failure))
+    } finally {
+      setDesignStepBusy(false)
     }
   }
 
@@ -1286,12 +1309,18 @@ export function GraphWorkspace({
               specBusy: designSpecBusy,
               busy: designBusy,
               boardBusy: designBoardBusy,
+              stepBusy: designStepBusy,
               error: designError,
               outcome: designOutcome,
               boardOutcome: designBoardOutcome,
+              stepOutcome: designStepOutcome,
+              boardAvailable:
+                typeof canvas?.contract.boardPath === 'string' &&
+                canvas.contract.boardPath.trim() !== '',
               onLoadSpec: () => void loadDesignSpec(),
               onGenerate: () => void generateDesign(),
               onGenerateBoard: () => void generateBoard(),
+              onGenerateStep: () => void generateStep(),
             }}
           />
         </div>

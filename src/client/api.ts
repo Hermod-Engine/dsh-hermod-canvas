@@ -845,6 +845,13 @@ export interface CanvasBoardOutcome {
   boardPath: string
 }
 
+export interface CanvasStepOutcome {
+  snapshot: CanvasSnapshot
+  spec: DesignSpecView
+  generation: CanvasDesignGeneration
+  stepPath: string
+}
+
 export type WorkspaceNodeKind = 'product' | 'domain' | 'card' | 'artifact'
 export type DrawingArtifact =
   | 'schematic'
@@ -1299,6 +1306,12 @@ export interface CanvasApi {
     input?: { outputPath?: string; expectedRevision?: number },
     signal?: AbortSignal,
   ): Promise<CanvasBoardOutcome>
+  /** Export the generated board as a real STEP model and reopen Draft. */
+  generateStep(
+    canvasId: string,
+    input?: { outputPath?: string; expectedRevision?: number },
+    signal?: AbortSignal,
+  ): Promise<CanvasStepOutcome>
   diagnostics(canvasId: string, signal?: AbortSignal): Promise<DiagnosticsOutcome>
   /** Read-only knowledge flywheel metrics (Mimir recommendation adoption). */
   knowledgeMetrics(signal?: AbortSignal): Promise<RecommendationStats>
@@ -1676,6 +1689,19 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
         {
           canvasId,
           artifact: 'board',
+          ...(input?.outputPath === undefined ? {} : { outputPath: input.outputPath }),
+          ...(input?.expectedRevision === undefined
+            ? {}
+            : { expectedRevision: input.expectedRevision }),
+        },
+        signal,
+      ),
+    generateStep: (canvasId, input, signal) =>
+      call<CanvasStepOutcome>(
+        'design.generate',
+        {
+          canvasId,
+          artifact: 'step',
           ...(input?.outputPath === undefined ? {} : { outputPath: input.outputPath }),
           ...(input?.expectedRevision === undefined
             ? {}

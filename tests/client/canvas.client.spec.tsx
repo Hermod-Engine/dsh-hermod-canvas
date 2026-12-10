@@ -1155,6 +1155,41 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
           if (
             payload !== null &&
             typeof payload === 'object' &&
+            (payload as { artifact?: unknown }).artifact === 'step'
+          ) {
+            return {
+              ok: true,
+              value: {
+                snapshot: {
+                  ...canvas,
+                  revision: canvas.revision + 3,
+                  state: 'Draft',
+                  contract: {
+                    ...canvas.contract,
+                    stepPath: '/tmp/hermod-design/cv_1/board.step',
+                  },
+                },
+                spec: DESIGN_SPEC_VIEW,
+                generation: {
+                  executor: 'thor',
+                  check: 'geometry',
+                  tool: 'thor_export_step',
+                  passed: true,
+                  library_version: 'hermod-thor-export-step@0.1.0',
+                  errors: [],
+                  evidence: [{ kind: 'step', detail: '42672 bytes' }],
+                  details: {
+                    resolvedOutputPath: '/tmp/hermod-design/cv_1/board.step',
+                    bytes: 42672,
+                  },
+                },
+                stepPath: '/tmp/hermod-design/cv_1/board.step',
+              },
+            }
+          }
+          if (
+            payload !== null &&
+            typeof payload === 'object' &&
             (payload as { artifact?: unknown }).artifact === 'board'
           ) {
             return {
@@ -2677,6 +2712,22 @@ describe('Hermod canvas panel', () => {
     expect(
       fake.calls.filter((call) => call.endpoint === 'canvas.design.generate').at(-1)?.payload,
     ).toMatchObject({ canvasId: 'cv_1', artifact: 'board' })
+
+    const stepButton = [...view.container.querySelector('.hermod-design-panel')!.querySelectorAll('button')].find(
+      (button) => button.textContent === '生成 STEP',
+    )
+    expect(stepButton).toBeTruthy()
+    expect((stepButton as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(stepButton!)
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('已导出 STEP')
+      const designPanel = view.container.querySelector('.hermod-design-panel')
+      expect(designPanel?.textContent).toContain('thor_export_step')
+      expect(designPanel?.textContent).toContain('/tmp/hermod-design/cv_1/board.step')
+    })
+    expect(
+      fake.calls.filter((call) => call.endpoint === 'canvas.design.generate').at(-1)?.payload,
+    ).toMatchObject({ canvasId: 'cv_1', artifact: 'step' })
   })
 
   it('generates and re-checks a manufacturing package', async () => {
