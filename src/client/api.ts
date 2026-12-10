@@ -838,6 +838,13 @@ export interface CanvasDesignOutcome {
   schematicPath: string
 }
 
+export interface CanvasBoardOutcome {
+  snapshot: CanvasSnapshot
+  spec: DesignSpecView
+  generation: CanvasDesignGeneration
+  boardPath: string
+}
+
 export type WorkspaceNodeKind = 'product' | 'domain' | 'card' | 'artifact'
 export type DrawingArtifact =
   | 'schematic'
@@ -1286,6 +1293,12 @@ export interface CanvasApi {
     input?: { outputPath?: string; expectedRevision?: number },
     signal?: AbortSignal,
   ): Promise<CanvasDesignOutcome>
+  /** Materialize the spec into a real two-layer PCB and reopen Draft. */
+  generateBoard(
+    canvasId: string,
+    input?: { outputPath?: string; expectedRevision?: number },
+    signal?: AbortSignal,
+  ): Promise<CanvasBoardOutcome>
   diagnostics(canvasId: string, signal?: AbortSignal): Promise<DiagnosticsOutcome>
   /** Read-only knowledge flywheel metrics (Mimir recommendation adoption). */
   knowledgeMetrics(signal?: AbortSignal): Promise<RecommendationStats>
@@ -1649,6 +1662,20 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
         'design.generate',
         {
           canvasId,
+          artifact: 'schematic',
+          ...(input?.outputPath === undefined ? {} : { outputPath: input.outputPath }),
+          ...(input?.expectedRevision === undefined
+            ? {}
+            : { expectedRevision: input.expectedRevision }),
+        },
+        signal,
+      ),
+    generateBoard: (canvasId, input, signal) =>
+      call<CanvasBoardOutcome>(
+        'design.generate',
+        {
+          canvasId,
+          artifact: 'board',
           ...(input?.outputPath === undefined ? {} : { outputPath: input.outputPath }),
           ...(input?.expectedRevision === undefined
             ? {}

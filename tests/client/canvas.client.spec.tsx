@@ -1152,6 +1152,43 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
         case 'canvas.design.spec':
           return { ok: true, value: DESIGN_SPEC_VIEW }
         case 'canvas.design.generate':
+          if (
+            payload !== null &&
+            typeof payload === 'object' &&
+            (payload as { artifact?: unknown }).artifact === 'board'
+          ) {
+            return {
+              ok: true,
+              value: {
+                snapshot: {
+                  ...canvas,
+                  revision: canvas.revision + 2,
+                  state: 'Draft',
+                  contract: {
+                    ...canvas.contract,
+                    boardPath: '/tmp/hermod-design/cv_1/board.kicad_pcb',
+                  },
+                },
+                spec: DESIGN_SPEC_VIEW,
+                generation: {
+                  executor: 'thor',
+                  check: 'drc',
+                  tool: 'thor_generate_board',
+                  passed: true,
+                  library_version: 'hermod-thor-generate-board@0.1.0',
+                  errors: [],
+                  evidence: [{ kind: 'drc', detail: '0 error(s), 7 warning(s), 0 unconnected' }],
+                  details: {
+                    boardPath: '/tmp/hermod-design/cv_1/board.kicad_pcb',
+                    componentCount: 6,
+                    netCount: 5,
+                    drc: { passed: true, errors: [], warnings: [{}, {}, {}] },
+                  },
+                },
+                boardPath: '/tmp/hermod-design/cv_1/board.kicad_pcb',
+              },
+            }
+          }
           return {
             ok: true,
             value: {
@@ -2619,13 +2656,27 @@ describe('Hermod canvas panel', () => {
     })
     expect(
       fake.calls.find((call) => call.endpoint === 'canvas.design.generate')?.payload,
-    ).toMatchObject({ canvasId: 'cv_1' })
+    ).toMatchObject({ canvasId: 'cv_1', artifact: 'schematic' })
     await waitFor(() => {
       expect(view.container.textContent).toContain('已生成原理图')
       expect(view.container.querySelector('.hermod-design-panel')?.textContent).toContain(
         'thor_generate_schematic',
       )
     })
+
+    const boardButton = [...panel.querySelectorAll('button')].find(
+      (button) => button.textContent === '生成 PCB',
+    )
+    fireEvent.click(boardButton!)
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('已生成 PCB')
+      const designPanel = view.container.querySelector('.hermod-design-panel')
+      expect(designPanel?.textContent).toContain('thor_generate_board')
+      expect(designPanel?.textContent).toContain('/tmp/hermod-design/cv_1/board.kicad_pcb')
+    })
+    expect(
+      fake.calls.filter((call) => call.endpoint === 'canvas.design.generate').at(-1)?.payload,
+    ).toMatchObject({ canvasId: 'cv_1', artifact: 'board' })
   })
 
   it('generates and re-checks a manufacturing package', async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type {
   CanvasApi,
+  CanvasBoardOutcome,
   CanvasDesignOutcome,
   CanvasDrawingPreview,
   CanvasListItem,
@@ -125,8 +126,12 @@ export function GraphWorkspace({
   const [designSpec, setDesignSpec] = useState<DesignSpecView | undefined>(undefined)
   const [designSpecBusy, setDesignSpecBusy] = useState(false)
   const [designBusy, setDesignBusy] = useState(false)
+  const [designBoardBusy, setDesignBoardBusy] = useState(false)
   const [designError, setDesignError] = useState<string | undefined>(undefined)
   const [designOutcome, setDesignOutcome] = useState<CanvasDesignOutcome | undefined>(undefined)
+  const [designBoardOutcome, setDesignBoardOutcome] = useState<
+    CanvasBoardOutcome | undefined
+  >(undefined)
   const [firmwareBusy, setFirmwareBusy] = useState(false)
   const [firmwareError, setFirmwareError] = useState<string | undefined>(undefined)
   const [manufacturingBusy, setManufacturingBusy] = useState(false)
@@ -239,6 +244,7 @@ export function GraphWorkspace({
     setDesignSpec(undefined)
     setDesignError(undefined)
     setDesignOutcome(undefined)
+    setDesignBoardOutcome(undefined)
   }, [canvas?.id])
 
   const messageOf = (failure: unknown): string =>
@@ -271,6 +277,23 @@ export function GraphWorkspace({
       setDesignError(messageOf(failure))
     } finally {
       setDesignBusy(false)
+    }
+  }
+
+  const generateBoard = async (): Promise<void> => {
+    if (canvas === undefined) return
+    setDesignBoardBusy(true)
+    try {
+      const outcome = await api.generateBoard(canvas.id)
+      setDesignBoardOutcome(outcome)
+      setDesignSpec(outcome.spec)
+      setDesignError(undefined)
+      setNote(`已生成 PCB：${outcome.boardPath}`)
+      onCanvas(outcome.snapshot)
+    } catch (failure) {
+      setDesignError(messageOf(failure))
+    } finally {
+      setDesignBoardBusy(false)
     }
   }
 
@@ -1262,10 +1285,13 @@ export function GraphWorkspace({
               spec: designSpec,
               specBusy: designSpecBusy,
               busy: designBusy,
+              boardBusy: designBoardBusy,
               error: designError,
               outcome: designOutcome,
+              boardOutcome: designBoardOutcome,
               onLoadSpec: () => void loadDesignSpec(),
               onGenerate: () => void generateDesign(),
+              onGenerateBoard: () => void generateBoard(),
             }}
           />
         </div>
