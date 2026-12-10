@@ -14,6 +14,7 @@ import type {
   WorkspaceProjection,
 } from '../api.js'
 import { DrawingPanel } from './DrawingPanel.js'
+import { DesignPanel, type DesignController } from './DesignPanel.js'
 import { SelectionPanel, type SelectionController } from '../features/selection/SelectionPanel.js'
 import { BomPanel } from '../features/bom/BomPanel.js'
 import { DebugPanel, type DebugController } from '../features/debug/DebugPanel.js'
@@ -84,6 +85,7 @@ function BadgeList({ node }: { node: WorkspaceNode }) {
 
 export type InspectorTab =
   | 'overview'
+  | 'design'
   | 'requirement'
   | 'contract'
   | 'drawing'
@@ -144,6 +146,7 @@ export function Inspector({
   tree,
   firmware,
   manufacturing,
+  design,
 }: {
   projection: WorkspaceProjection | undefined
   selectedNodeId: string | undefined
@@ -193,6 +196,7 @@ export function Inspector({
   tree: TreeController | undefined
   firmware: FirmwareController | undefined
   manufacturing: ManufacturingController | undefined
+  design: DesignController | undefined
 }) {
   const [tab, setTab] = useState<InspectorTab>('overview')
   useEffect(() => {
@@ -264,6 +268,7 @@ export function Inspector({
   const canDecisions = decisions !== undefined && node.refs.decisionIds.length > 0
   const canFirmware = artifact === 'firmware' && firmware !== undefined
   const canManufacturing = artifact === 'manufacturing' && manufacturing !== undefined
+  const canDesign = design !== undefined && node.kind === 'product'
   const canRequirement = requirement !== undefined && node.kind === 'product'
   const canContract = contract !== undefined && node.kind === 'product'
   const hasTabs =
@@ -275,7 +280,8 @@ export function Inspector({
     canRequirement ||
     canContract ||
     canFirmware ||
-    canManufacturing
+    canManufacturing ||
+    canDesign
   const contributors =
     artifact === undefined
       ? []
@@ -336,6 +342,17 @@ export function Inspector({
               onClick={() => setTab('manufacturing')}
             >
               制造包
+            </button>
+          ) : null}
+          {canDesign ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'design'}
+              data-active={tab === 'design' || undefined}
+              onClick={() => setTab('design')}
+            >
+              设计生成
             </button>
           ) : null}
           {canSelect ? (
@@ -421,6 +438,8 @@ export function Inspector({
         <FirmwarePanel node={node} controller={firmware} />
       ) : canManufacturing && tab === 'manufacturing' && manufacturing !== undefined ? (
         <ManufacturingPanel node={node} controller={manufacturing} />
+      ) : canDesign && tab === 'design' && design !== undefined ? (
+        <DesignPanel controller={design} />
       ) : artifact !== undefined && artifact !== 'firmware' && artifact !== 'manufacturing' && tab === 'drawing' ? (
         <DrawingPanel
           node={node}

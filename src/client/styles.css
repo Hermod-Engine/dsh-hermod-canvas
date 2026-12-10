@@ -3981,3 +3981,59 @@
   font-style: normal;
   font-size: 9.5px;
 }
+
+.hermod-button-primary {
+  border-color: color-mix(in srgb, #3b82f6 60%, CanvasText 20%);
+  background: color-mix(in srgb, #3b82f6 18%, Canvas 80%);
+  color: CanvasText;
+}
+
+.hermod-button-primary:disabled {
+  opacity: 0.5;
+}
+
+.hermod-inspector-error {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #c0504d 12%, transparent);
+  color: color-mix(in srgb, #c0504d 80%, CanvasText 20%);
+  font-size: 10px;
+}
+
+.hermod-design-panel > .hermod-design-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.hermod-design-list > li {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.9fr) minmax(120px, 1.4fr) minmax(80px, 1fr);
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, CanvasText 4%, transparent);
+  font-size: 10px;
+}
+
+.hermod-design-list > li code {
+  font-size: 9.5px;
+}
+
+.hermod-design-list > li small {
+  color: color-mix(in srgb, CanvasText 55%, transparent);
+  font-size: 9.5px;
+}
+
+.hermod-design-list[data-tone='warn'] > li {
+  border-left: 2px solid color-mix(in srgb, #e0a63a 70%, transparent);
+}
+
+.hermod-design-list[data-tone='critical'] > li {
+  border-left: 2px solid color-mix(in srgb, #c0504d 70%, transparent);
+}

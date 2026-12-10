@@ -14,7 +14,9 @@ Canevas de conception dédié de Hermod (plugin client web DSH). Il transforme �
 
 *Les points RPC alimentent l'instantané et la projection ; un seul modèle de sélection pilote le graphe, l'Inspector, les tiroirs de plans et la liaison des preuves.*
 
-## État actuel (M23-E : diffusion des changements en temps réel)
+## État actuel (Jalon 25-B : génération de conception dans l'Inspector)
+
+- Génération de conception (M25-B, terminé) : l'Inspector du produit gagne un onglet « 设计生成 » qui charge la spécification en lecture seule via `canvas.design.spec`, liste les blocs fonctionnels et les lacunes obligatoires, puis appelle `canvas.design.generate` pour matérialiser un schéma KiCad réel via Thor. Un ERC réussi recharge le canevas à la nouvelle révision `Draft` et affiche le chemin du schéma, l'outil et le nombre d'avertissements ; une spécification incomplète désactive la génération, et les échecs restent dans le panneau sans toucher la révision faisant autorité. Vérifié par tests avec un faux RPC et dans un DSH réel : l'ouverture d'un canevas avec une exigence environnementale a renvoyé une spécification de 9 blocs / 3 interfaces / 2 rails / 0 lacune ; la génération a écrit un schéma de 20 490 B, fait passer la révision 1→2 en `Draft`, et `canvas.schematic` l'a chargé avec 7 composants / 5 réseaux / 23 fils. Le canevas a été restauré après redémarrage de DSH, sans erreur console.
 
 Implémenté :
 
@@ -86,7 +88,7 @@ Le client utilise `ctx.connection.rpc.call('/hermod', 'canvas.list', payload)`. 
 | Host | `src/index.ts` | Ne porte que l'identité du plugin ; le service de canevas vit côté Heimdall |
 | Client | `src/client/index.tsx` | Enregistre les emplacements `main` et `sidebar.panellist` |
 | UI | `src/client/HermodCanvas.tsx` | Chargeur de canevas et gestionnaires de mutation partagés |
-| Espace de travail | `src/client/workspace/*` | `GraphWorkspace`, Header, Navigator, Inspector, Dock, tâches de plans |
+| Espace de travail | `src/client/workspace/*` | `GraphWorkspace`, Header, Navigator, Inspector, Dock, tâches de plans, `DesignPanel` |
 | Graphe | `src/client/graph/*` | Disposition en couches par fonctions pures, couche d'arêtes SVG + nœuds HTML `<button>`, pan/zoom/fit, glisser pour changer de parent |
 | Styles | `src/client/styles.css` | Intégrés dans le module client à la compilation, injectés au chargement en `<style data-hermod-canvas>` |
 | Protocole | `src/client/api.ts` | Types d'endpoints JSON-RPC, types d'arbre de conception et `createCanvasApi` |
@@ -105,7 +107,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test` exécute à la fois la validation du manifeste et les tests des composants client : ces derniers utilisent le `SlotTestRuntime` du `@deepseek-ai/dsh-client-test-runtime` officiel, montent `HermodCanvas` dans jsdom selon le vrai chemin `apply`, et utilisent un faux RPC pour vérifier le rendu du dessin d'ingénierie, les questions-réponses de décision (dont `fieldValue`), la localisation des preuves, le débogage, la BOM et les offres simulées (les actualisations consécutives portent la dernière révision), la génération et la revérification du paquet de fabrication, l'affichage DFM et le manifeste de livraison, le devis et la commande de l'usine de circuits simulée, la liaison de sélection, la revue de sélection, le lot de revues, l'annulation de changement, l'annulation en lot, la comparaison et le rejeu inter-canevas, les métriques du volant de connaissances, la compilation du micrologiciel, la synchronisation par interrogation longue, la génération de plans, le glisser pour changer de parent et le câblage de ports, les transitions d'état et les portes de contrat (42 tests client). `vitest.config.ts` alias toutes les entrées `@deepseek-ai/*/client` vers les modules sources correspondants (le `/client` d'un paquet publié est l'artefact du chargeur de modules DSH), et remplace par des stubs locaux les entrées conversation/chat du moteur de test utilisées uniquement pour l'amorçage des instantanés.
+`pnpm test` exécute à la fois la validation du manifeste et les tests des composants client : ces derniers utilisent le `SlotTestRuntime` du `@deepseek-ai/dsh-client-test-runtime` officiel, montent `HermodCanvas` dans jsdom selon le vrai chemin `apply`, et utilisent un faux RPC pour vérifier le rendu du dessin d'ingénierie, les questions-réponses de décision (dont `fieldValue`), la localisation des preuves, le débogage, la BOM et les offres simulées (les actualisations consécutives portent la dernière révision), la génération et la revérification du paquet de fabrication, l'affichage DFM et le manifeste de livraison, le devis et la commande de l'usine de circuits simulée, la liaison de sélection, la revue de sélection, le lot de revues, l'annulation de changement, l'annulation en lot, la comparaison et le rejeu inter-canevas, les métriques du volant de connaissances, la compilation du micrologiciel, la synchronisation par interrogation longue, la génération de plans, le glisser pour changer de parent et le câblage de ports, les transitions d'état et les portes de contrat (43 tests au total). `vitest.config.ts` alias toutes les entrées `@deepseek-ai/*/client` vers les modules sources correspondants (le `/client` d'un paquet publié est l'artefact du chargeur de modules DSH), et remplace par des stubs locaux les entrées conversation/chat du moteur de test utilisées uniquement pour l'amorçage des instantanés.
 
 ## Montage local
 

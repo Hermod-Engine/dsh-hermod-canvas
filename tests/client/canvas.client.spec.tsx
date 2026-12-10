@@ -78,6 +78,23 @@ const CANDIDATE = {
   source: 'lcsc',
 }
 
+const DESIGN_SPEC_VIEW = {
+  version: 'hermod-design-spec@0.1.0',
+  requirement: { name: '便携式环境监测器' },
+  summary: { blocks: 4, interfaces: 1, rails: 2, gaps: 0, complete: true },
+  blocks: [
+    { id: 'power-input', title: '电源输入', selectionType: 'power.input', required: true },
+    { id: 'mcu', title: '主控单元', selectionType: 'compute.mcu', required: true },
+  ],
+  interfaces: [{ id: 'i2c', kind: 'i2c', label: 'I2C' }],
+  artifacts: [
+    { id: 'schematic', producer: 'thor', status: 'planned', note: 'KiCad schematic' },
+  ],
+  assumptions: [],
+  gaps: [],
+  complete: true,
+}
+
 const BOM = {
   rows: [
     {
@@ -1130,6 +1147,40 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
             value: {
               snapshot: { ...canvas, revision: canvas.revision + 1, state: 'Draft' },
               changes: [],
+            },
+          }
+        case 'canvas.design.spec':
+          return { ok: true, value: DESIGN_SPEC_VIEW }
+        case 'canvas.design.generate':
+          return {
+            ok: true,
+            value: {
+              snapshot: {
+                ...canvas,
+                revision: canvas.revision + 1,
+                state: 'Draft',
+                contract: {
+                  ...canvas.contract,
+                  schematicPath: '/tmp/hermod-design/cv_1/schematic.kicad_sch',
+                },
+              },
+              spec: DESIGN_SPEC_VIEW,
+              generation: {
+                executor: 'thor',
+                check: 'erc',
+                tool: 'thor_generate_schematic',
+                passed: true,
+                library_version: 'hermod-thor-generate-schematic@0.1.0',
+                errors: [],
+                evidence: [{ kind: 'erc', detail: '0 error(s), 8 warning(s)' }],
+                details: {
+                  schematicPath: '/tmp/hermod-design/cv_1/schematic.kicad_sch',
+                  componentCount: 7,
+                  warnings: 8,
+                  erc: { passed: true, errors: [] },
+                },
+              },
+              schematicPath: '/tmp/hermod-design/cv_1/schematic.kicad_sch',
             },
           }
         case 'canvas.get':
@@ -2528,6 +2579,53 @@ describe('Hermod canvas panel', () => {
     expect(view.container.querySelector('.hermod-firmware-panel')?.textContent).toContain(
       'BUILD PASS',
     )
+  })
+
+  it('reads a design spec and generates a real schematic from the product inspector', async () => {
+    const { view, fake } = await mountPanel(snapshot())
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+    })
+    const product = [...view.container.querySelectorAll('.hermod-graph-node')].find(
+      (entry) => entry.querySelector('strong')?.textContent === '功能：便携式环境监测器',
+    )
+    fireEvent.click(product!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-inspector-tabs')).toBeTruthy()
+    })
+    const tab = [...view.container.querySelectorAll('.hermod-inspector-tabs button')].find(
+      (button) => button.textContent === '设计生成',
+    )
+    fireEvent.click(tab!)
+    await waitFor(() => {
+      expect(view.container.querySelector('.hermod-design-panel')).toBeTruthy()
+    })
+
+    fireEvent.click(view.view.getByText('读取设计规格'))
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.design.spec')
+      expect(view.container.querySelector('.hermod-design-panel')?.textContent).toContain(
+        'hermod-design-spec@0.1.0',
+      )
+    })
+
+    const panel = view.container.querySelector('.hermod-design-panel')!
+    const generate = [...panel.querySelectorAll('button')].find(
+      (button) => button.textContent === '生成原理图',
+    )
+    fireEvent.click(generate!)
+    await waitFor(() => {
+      expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.design.generate')
+    })
+    expect(
+      fake.calls.find((call) => call.endpoint === 'canvas.design.generate')?.payload,
+    ).toMatchObject({ canvasId: 'cv_1' })
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('已生成原理图')
+      expect(view.container.querySelector('.hermod-design-panel')?.textContent).toContain(
+        'thor_generate_schematic',
+      )
+    })
   })
 
   it('generates and re-checks a manufacturing package', async () => {

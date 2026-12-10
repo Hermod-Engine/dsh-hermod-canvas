@@ -801,6 +801,43 @@ export interface DiagnosticsOutcome {
   }
 }
 
+export interface DesignSpecGapView {
+  field: string
+  question: string
+  reason: string
+  required: boolean
+}
+
+export interface DesignSpecView {
+  version: string
+  requirement: { name: string }
+  summary: { blocks: number; interfaces: number; rails: number; gaps: number; complete: boolean }
+  blocks: { id: string; title: string; selectionType: string; required: boolean }[]
+  interfaces: { id: string; kind: string; label: string }[]
+  artifacts: { id: string; producer: string; status: string; note: string }[]
+  assumptions: string[]
+  gaps: DesignSpecGapView[]
+  complete: boolean
+}
+
+export interface CanvasDesignGeneration {
+  executor: string
+  check: string
+  tool: string
+  passed: boolean
+  library_version: string
+  errors: { code: string; message: string; refDes?: string }[]
+  evidence: { kind: string; detail: string }[]
+  details: Record<string, unknown>
+}
+
+export interface CanvasDesignOutcome {
+  snapshot: CanvasSnapshot
+  spec: DesignSpecView
+  generation: CanvasDesignGeneration
+  schematicPath: string
+}
+
 export type WorkspaceNodeKind = 'product' | 'domain' | 'card' | 'artifact'
 export type DrawingArtifact =
   | 'schematic'
@@ -1241,6 +1278,14 @@ export interface CanvasApi {
   list(signal?: AbortSignal): Promise<CanvasListItem[]>
   get(canvasId: string, signal?: AbortSignal): Promise<CanvasSnapshot>
   workspace(canvasId: string, signal?: AbortSignal): Promise<WorkspaceProjection>
+  /** Read-only requirement-to-design specification. */
+  designSpec(canvasId: string, signal?: AbortSignal): Promise<DesignSpecView>
+  /** Materialize the spec into a real KiCad schematic and reopen Draft. */
+  generateDesign(
+    canvasId: string,
+    input?: { outputPath?: string; expectedRevision?: number },
+    signal?: AbortSignal,
+  ): Promise<CanvasDesignOutcome>
   diagnostics(canvasId: string, signal?: AbortSignal): Promise<DiagnosticsOutcome>
   /** Read-only knowledge flywheel metrics (Mimir recommendation adoption). */
   knowledgeMetrics(signal?: AbortSignal): Promise<RecommendationStats>
@@ -1597,6 +1642,20 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
     list: (signal) => call('list', {}, signal),
     get: (canvasId, signal) => call('get', { canvasId }, signal),
     workspace: (canvasId, signal) => call('workspace', { canvasId }, signal),
+    designSpec: (canvasId, signal) =>
+      call<DesignSpecView>('design.spec', { canvasId }, signal),
+    generateDesign: (canvasId, input, signal) =>
+      call<CanvasDesignOutcome>(
+        'design.generate',
+        {
+          canvasId,
+          ...(input?.outputPath === undefined ? {} : { outputPath: input.outputPath }),
+          ...(input?.expectedRevision === undefined
+            ? {}
+            : { expectedRevision: input.expectedRevision }),
+        },
+        signal,
+      ),
     diagnostics: (canvasId, signal) => call('diagnostics', { canvasId }, signal),
     knowledgeMetrics: (signal) => call('knowledge.metrics', {}, signal),
     watch: (canvasId, since, signal) => call('watch', { canvasId, since }, signal),

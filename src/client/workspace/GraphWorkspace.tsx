@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type {
   CanvasApi,
+  CanvasDesignOutcome,
   CanvasDrawingPreview,
   CanvasListItem,
   CanvasSnapshot,
@@ -9,6 +10,7 @@ import type {
   BoardHouseQuote,
   DebugCase,
   DesignCardStatus,
+  DesignSpecView,
   DesignEdgeKind,
   DrawingArtifact,
   FirmwareBuildConfig,
@@ -120,6 +122,11 @@ export function GraphWorkspace({
   const [preview, setPreview] = useState<CanvasDrawingPreview | undefined>(undefined)
   const [previewBusy, setPreviewBusy] = useState(false)
   const [gateStage, setGateStage] = useState<CanvasStage | undefined>(undefined)
+  const [designSpec, setDesignSpec] = useState<DesignSpecView | undefined>(undefined)
+  const [designSpecBusy, setDesignSpecBusy] = useState(false)
+  const [designBusy, setDesignBusy] = useState(false)
+  const [designError, setDesignError] = useState<string | undefined>(undefined)
+  const [designOutcome, setDesignOutcome] = useState<CanvasDesignOutcome | undefined>(undefined)
   const [firmwareBusy, setFirmwareBusy] = useState(false)
   const [firmwareError, setFirmwareError] = useState<string | undefined>(undefined)
   const [manufacturingBusy, setManufacturingBusy] = useState(false)
@@ -229,10 +236,43 @@ export function GraphWorkspace({
     setHandoff(undefined)
     setBoardQuote(undefined)
     setBoardOrder(undefined)
+    setDesignSpec(undefined)
+    setDesignError(undefined)
+    setDesignOutcome(undefined)
   }, [canvas?.id])
 
   const messageOf = (failure: unknown): string =>
     failure instanceof Error ? failure.message : String(failure)
+
+  const loadDesignSpec = async (): Promise<void> => {
+    if (canvas === undefined) return
+    setDesignSpecBusy(true)
+    try {
+      setDesignSpec(await api.designSpec(canvas.id))
+      setDesignError(undefined)
+    } catch (failure) {
+      setDesignError(messageOf(failure))
+    } finally {
+      setDesignSpecBusy(false)
+    }
+  }
+
+  const generateDesign = async (): Promise<void> => {
+    if (canvas === undefined) return
+    setDesignBusy(true)
+    try {
+      const outcome = await api.generateDesign(canvas.id)
+      setDesignOutcome(outcome)
+      setDesignSpec(outcome.spec)
+      setDesignError(undefined)
+      setNote(`已生成原理图：${outcome.schematicPath}`)
+      onCanvas(outcome.snapshot)
+    } catch (failure) {
+      setDesignError(messageOf(failure))
+    } finally {
+      setDesignBusy(false)
+    }
+  }
 
   /** Reload the authoritative snapshot when a CAS write loses a race. */
   const handleConflict = async (failure: unknown): Promise<boolean> => {
@@ -1218,6 +1258,15 @@ export function GraphWorkspace({
                     onOrder: () => void runBoardOrder(),
                   }
             }
+            design={{
+              spec: designSpec,
+              specBusy: designSpecBusy,
+              busy: designBusy,
+              error: designError,
+              outcome: designOutcome,
+              onLoadSpec: () => void loadDesignSpec(),
+              onGenerate: () => void generateDesign(),
+            }}
           />
         </div>
       )}

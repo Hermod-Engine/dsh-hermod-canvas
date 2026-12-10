@@ -14,7 +14,9 @@ Hermod's dedicated design canvas (DSH web client plugin). It turns "proposal →
 
 *RPC endpoints feed the snapshot and workspace projection; one selection model drives the graph, Inspector, drawing drawers and evidence linking.*
 
-## Current status (M23-E: real-time change push)
+## Current status (M25-B: design generation in the Inspector)
+
+- Design generation (M25-B, completed): the product Inspector gains a "设计生成" tab that loads the read-only design spec through `canvas.design.spec`, lists functional blocks and required gaps, and calls `canvas.design.generate` to materialize a real KiCad schematic through Thor. A passing ERC reloads the canvas at the new `Draft` revision and shows the schematic path, tool and warning count; an incomplete spec disables generation, and failures stay in the panel without touching the authoritative revision. Verified in tests with a fake RPC and in a real DSH: opening a canvas with an environmental requirement returned a 9-block / 3-interface / 2-rail spec with 0 gaps; generation wrote a 20,490 B schematic, moved revision 1→2 in `Draft`, and `canvas.schematic` loaded it with 7 components / 5 nets / 23 wires. The canvas restored after a DSH restart with no console errors.
 
 Implemented:
 
@@ -86,7 +88,7 @@ The client uses `ctx.connection.rpc.call('/hermod', 'canvas.list', payload)`. Au
 | Host | `src/index.ts` | Carries plugin identity only; the canvas service lives on the Heimdall side |
 | Client | `src/client/index.tsx` | Registers the `main` and `sidebar.panellist` slots |
 | UI | `src/client/HermodCanvas.tsx` | Canvas loader and shared mutation handlers |
-| Workspace | `src/client/workspace/*` | `GraphWorkspace`, Header, Navigator, Inspector, Dock, drawing tasks |
+| Workspace | `src/client/workspace/*` | `GraphWorkspace`, Header, Navigator, Inspector, Dock, drawing tasks, `DesignPanel` |
 | Graph | `src/client/graph/*` | Pure-function layered layout, SVG edge layer + HTML `<button>` nodes, pan/zoom/fit, drag-to-reparent |
 | Styles | `src/client/styles.css` | Inlined into the client module at build time, injected as `<style data-hermod-canvas>` on load |
 | Protocol | `src/client/api.ts` | JSON-RPC endpoint types, design tree types, and `createCanvasApi` |
@@ -105,7 +107,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test` runs both manifest validation and client component tests: the latter use the official `@deepseek-ai/dsh-client-test-runtime`'s `SlotTestRuntime`, mount `HermodCanvas` in jsdom along the real `apply` path, and use fake RPC to assert engineering drawing rendering, decision Q&A (including `fieldValue`), evidence location, debugging, BOM and simulated quotes (consecutive refreshes carry the latest revision), manufacturing package generation and re-check, DFM display and handoff manifest, simulated board house quoting and ordering, selection binding, selection review, batch review, switch undo, batch undo, cross-canvas comparison and replay, knowledge flywheel metrics, firmware build, long-poll sync, drawing generation, card drag-to-reparent and port wiring, status transitions, and contract gates (42 client tests). `vitest.config.ts` aliases all `@deepseek-ai/*/client` entries to the corresponding source modules (a published package's `/client` is the DSH module-loader artifact), and replaces the test runner's conversation/chat entries used only for snapshot seeding with local stubs.
+`pnpm test` runs both manifest validation and client component tests: the latter use the official `@deepseek-ai/dsh-client-test-runtime`'s `SlotTestRuntime`, mount `HermodCanvas` in jsdom along the real `apply` path, and use fake RPC to assert engineering drawing rendering, decision Q&A (including `fieldValue`), evidence location, debugging, BOM and simulated quotes (consecutive refreshes carry the latest revision), manufacturing package generation and re-check, DFM display and handoff manifest, simulated board house quoting and ordering, selection binding, selection review, batch review, switch undo, batch undo, cross-canvas comparison and replay, knowledge flywheel metrics, firmware build, long-poll sync, drawing generation, card drag-to-reparent and port wiring, status transitions, and contract gates (43 tests in total). `vitest.config.ts` aliases all `@deepseek-ai/*/client` entries to the corresponding source modules (a published package's `/client` is the DSH module-loader artifact), and replaces the test runner's conversation/chat entries used only for snapshot seeding with local stubs.
 
 ## Local mounting
 

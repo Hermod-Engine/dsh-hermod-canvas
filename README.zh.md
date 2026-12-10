@@ -14,7 +14,9 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 
 *RPC 端点驱动快照与工作区投影；单一选择模型贯穿图、Inspector、图纸抽屉与证据联动。*
 
-## 当前状态（M23-E：实时变更推送）
+## 当前状态（M25-B：检查器内设计生成）
+
+- 设计生成（M25-B，已完成）：产品节点 Inspector 新增「设计生成」标签，经 `canvas.design.spec` 读取只读设计规格、列出功能块与必填缺口，并调用 `canvas.design.generate` 由 Thor 物化真实 KiCad 原理图。ERC 通过后按新 `Draft` revision 重载画布，显示原理图路径、工具与警告数；规格不完整时禁用生成，失败仅留在面板内，不改变权威 revision。测试中以假 RPC 覆盖，并已在真实 DSH 验证：以环境监测需求打开画布，规格返回 9 个功能块 / 3 个接口 / 2 条电源轨 / 0 缺口；生成写出 20,490 B 原理图，revision 1→2 且保持 `Draft`，`canvas.schematic` 加载出 7 元件 / 5 网络 / 23 条导线。DSH 重启后画布恢复，无控制台错误。
 
 已实现：
 
@@ -86,7 +88,7 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 | Host | `src/index.ts` | 仅承载插件身份；画布服务在 Heimdall 侧 |
 | Client | `src/client/index.tsx` | 注册 `main` 与 `sidebar.panellist` 槽位 |
 | UI | `src/client/HermodCanvas.tsx` | 画布加载器与共享 mutation 处理器 |
-| 工作区 | `src/client/workspace/*` | `GraphWorkspace`、Header、Navigator、Inspector、Dock、图纸任务 |
+| 工作区 | `src/client/workspace/*` | `GraphWorkspace`、Header、Navigator、Inspector、Dock、图纸任务、`DesignPanel` |
 | 工程图 | `src/client/graph/*` | 纯函数分层布局、SVG 边层 + HTML `<button>` 节点、pan/zoom/fit、拖拽改父级 |
 | 样式 | `src/client/styles.css` | 构建时内联进客户端模块，加载时注入 `<style data-hermod-canvas>` |
 | 协议 | `src/client/api.ts` | JSON-RPC 端点类型、设计树类型与 `createCanvasApi` |
@@ -105,7 +107,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM 与模拟报价（连续刷新携带最新 revision）、制造包生成与重新检查、DFM 展示与交付清单、模拟板厂报价与下单、选型绑定、选型复核、批量复核、撤销切换、批量撤销、跨画布对比与回放、知识飞轮度量、固件构建、长轮询同步、图纸生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁（42 个客户端测试）。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
+`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM 与模拟报价（连续刷新携带最新 revision）、制造包生成与重新检查、DFM 展示与交付清单、模拟板厂报价与下单、选型绑定、选型复核、批量复核、撤销切换、批量撤销、跨画布对比与回放、知识飞轮度量、固件构建、长轮询同步、图纸生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁（共 43 个测试）。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
 
 ## 本地挂载
 
