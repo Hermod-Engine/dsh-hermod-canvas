@@ -2,7 +2,7 @@
 
 # dsh-hermod-canvas
 
-[English](README.md) · [中文](README.zh.md) · [Français](README.fr.md)
+[English](README.md) · [中文](README.zh.md) · [Français](README.fr.md) · [Docs portal](https://hermod-engine.github.io/.github/)
 
 > 预发布：Hermod 0.1.0 尚未发布到 npm；内测通过本地 tarball 安装。
 
@@ -21,6 +21,8 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 *精密仪器式工作区：组织徽标锚定页头，六阶段镜头带编号，卡片、产物、决策与风险都落在同一张工程图上。*
 
 截图：[选型与候选](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/selection.png) · [图纸预览](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/drawing.png) · [深色模式](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/dark.png) · [390 px 手机布局](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/mobile.png)。
+
+界面导览：[六帧带说明的 GIF](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/hermod-flow.gif)。
 
 ## 当前状态（M26：精密仪器式工作区 UI）
 

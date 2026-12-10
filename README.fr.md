@@ -2,7 +2,7 @@
 
 # dsh-hermod-canvas
 
-[English](README.md) · [中文](README.zh.md) · [Français](README.fr.md)
+[English](README.md) · [中文](README.zh.md) · [Français](README.fr.md) · [Docs portal](https://hermod-engine.github.io/.github/)
 
 > Préversion : Hermod 0.1.0 n'est pas encore publié sur npm ; la bêta s'installe à partir d'archives locales.
 
@@ -21,6 +21,8 @@ Canevas de conception dédié de Hermod (plugin client web DSH). Il transforme �
 *L'espace de travail « instrument de précision » : la marque ancre l'en-tête, la lentille en six étapes est numérotée, et cartes, artefacts, décisions et risques vivent sur un même graphe d'ingénierie.*
 
 Captures : [sélection et candidats](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/selection.png) · [aperçu de plan](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/drawing.png) · [thème sombre](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/dark.png) · [mise en page téléphone 390 px](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/mobile.png).
+
+Visite de l'interface : [six étapes capturées](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/hermod-flow.gif).
 
 ## État actuel (Jalon 26 : interface de poste de précision)
 

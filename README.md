@@ -2,7 +2,7 @@
 
 # dsh-hermod-canvas
 
-[English](README.md) · [中文](README.zh.md) · [Français](README.fr.md)
+[English](README.md) · [中文](README.zh.md) · [Français](README.fr.md) · [Docs portal](https://hermod-engine.github.io/.github/)
 
 > Pre-release: Hermod 0.1.0 is not yet published to npm; the beta installs from local tarballs.
 
@@ -21,6 +21,8 @@ Hermod's dedicated design canvas (DSH web client plugin). It turns "proposal →
 *The precision-instrument workspace: the organization mark anchors the header, the six-stage lens is numbered, and card, artifact, decision and risk all live on one engineering graph.*
 
 Screenshots: [selection and candidates](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/selection.png) · [drawing preview](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/drawing.png) · [dark mode](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/dark.png) · [390 px phone layout](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/mobile.png).
+
+Interface tour: [six captioned steps](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/hermod-flow.gif).
 
 ## Current status (M26: precision-instrument workspace UI)
 
