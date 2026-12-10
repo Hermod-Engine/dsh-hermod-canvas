@@ -14,7 +14,9 @@ Hermod's dedicated design canvas (DSH web client plugin). It turns "proposal →
 
 *RPC endpoints feed the snapshot and workspace projection; one selection model drives the graph, Inspector, drawing drawers and evidence linking.*
 
-## Current status (M25-G: generated firmware in the Inspector)
+## Current status (M26: precision-instrument workspace UI)
+
+- Workspace UI refresh (M26, completed): the canvas now uses the GitHub organization mark in the application header, sidebar entry and empty state, plus a precision-instrument visual system derived from `Canvas` / `CanvasText` with one signal-orange accent. The chrome is rebuilt as brand + canvas picker/tools + a numbered six-stage lens + telemetry strip; the navigator, Inspector tabs, title-block graph nodes, drawing dock, search dialog and metric drawers share the same tokens. The graph opens at a readable 70% (50% on phones) while 「适配」 still fits the whole graph. Verified in installed DSH at 1440 / 900 / 390 px and in dark mode; a real design generated a schematic (r3) and drawing preview (r4) with no console errors.
 
 - Generated firmware (M25-G, completed): the design tab adds 「生成固件」. It calls `design.generate` with `artifact: "firmware"`, shows the project path, target/environment, entry and manifest-check result, writes `firmwareBuild` so the existing Firmware panel can run the real PlatformIO build, and the workspace offers a `generate-firmware` next action once a design exists. The client test runs schematic → PCB → STEP → enclosure → firmware in sequence.
 - Generated enclosure (M25-F, completed): the design tab adds 「生成外壳」, enabled once `contract.stepPath` exists. It calls `design.generate` with `artifact: "enclosure"`, shows the shell path, wall thickness / support count, envelope fit and byte count, and the workspace graph gains a fixed `enclosure` artifact with a `generate-enclosure` next action. The client test runs schematic → PCB → STEP → enclosure and asserts the `PASS · grid` board facts and the `2 mm / 4` enclosure facts.

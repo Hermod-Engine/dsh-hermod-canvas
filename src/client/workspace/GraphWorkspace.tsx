@@ -53,6 +53,7 @@ import {
 import type { TreeController } from '../features/tree/CardActions.js'
 import { VisualDeck, type VisualRequest } from '../features/visual/VisualDeck.js'
 import { downloadText } from '../download.js'
+import { HermodMark } from '../Brand.js'
 
 const DRAWING_LABELS: Record<DrawingArtifact, string> = {
   schematic: '原理图',
@@ -1199,6 +1200,15 @@ export function GraphWorkspace({
       {note === undefined ? null : <p className="hermod-note">{note}</p>}
       {canvas === undefined ? (
         <section className="hermod-workspace-empty">
+          <div className="hermod-empty-intro">
+            <HermodMark size={56} />
+            <div>
+              <strong>从需求开始，生成可验证的设计</strong>
+              <p>
+                描述产品形态、供电与接口。Hermod 会编译设计规格、生成提案树，并把每一次校验留在这张图上。
+              </p>
+            </div>
+          </div>
           <p className="hermod-empty">
             {bootLoading ? '正在读取画布…' : '尚未创建提案；填写需求后生成工程建议树。'}
           </p>

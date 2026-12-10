@@ -11,6 +11,7 @@ import type {
   UpgradeProposal,
 } from './api.js'
 import { GraphWorkspace } from './workspace/GraphWorkspace.js'
+import { HermodMark } from './Brand.js'
 import type { Requirement } from './features/proposal/requirement.js'
 import { requirementPatch } from './features/proposal/requirement.js'
 
@@ -442,18 +443,21 @@ export function HermodCanvas(
     <div className="hermod-canvas">
       <header className="hermod-header">
         <div className="hermod-title">
-          <span className="hermod-mark">H</span>
-          <div>
+          <HermodMark size={34} />
+          <div className="hermod-title-copy">
             <strong>Hermod 设计画布</strong>
             <span className="hermod-subtitle">
+              机械电子产品设计 Copilot
               {canvas === undefined
-                ? '尚未创建提案'
-                : `${canvas.id} · 修订 r${canvas.revision} · ${canvas.state}`}
+                ? ' · 尚未创建提案'
+                : ` · ${canvas.id} · r${canvas.revision}`}
             </span>
           </div>
         </div>
         <div className="hermod-header-actions">
-          <span className="hermod-pill hermod-pill--draft">{canvas?.state ?? 'Draft'}</span>
+          <span className="hermod-header-state" data-state={canvas?.state ?? 'Draft'}>
+            {canvas?.state ?? 'Draft'}
+          </span>
         </div>
       </header>
 

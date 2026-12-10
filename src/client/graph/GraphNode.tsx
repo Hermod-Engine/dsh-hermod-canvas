@@ -24,6 +24,13 @@ const KIND_LABELS: Record<string, string> = {
   artifact: '产物',
 }
 
+const KIND_CODES: Record<string, string> = {
+  product: 'P',
+  domain: 'D',
+  card: 'C',
+  artifact: 'A',
+}
+
 function progressText(node: WorkspaceNode): string | undefined {
   const progress = node.readiness?.progress
   if (progress === undefined) return undefined
@@ -102,8 +109,9 @@ export function GraphNodeView({
       }}
     >
       <span className="hermod-graph-node-kind">
+        <b>{KIND_CODES[node.kind] ?? '?'}</b>
         {KIND_LABELS[node.kind] ?? node.kind}
-        {node.artifactKind === undefined ? '' : ` · ${node.artifactKind}`}
+        {node.artifactKind === undefined ? '' : ` / ${node.artifactKind}`}
       </span>
       <strong>{node.title}</strong>
       {node.summary === undefined ? null : (

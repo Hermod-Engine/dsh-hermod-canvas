@@ -46,6 +46,7 @@ const bundle = await build({
   target: 'es2022',
   jsx: 'automatic',
   sourcemap: false,
+  loader: { '.jpg': 'dataurl', '.jpeg': 'dataurl', '.png': 'dataurl' },
   external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'],
   logLevel: 'silent',
 })

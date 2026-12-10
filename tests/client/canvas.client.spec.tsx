@@ -1608,6 +1608,10 @@ describe('Hermod canvas panel', () => {
     expect(view.container.querySelector('.hermod-workspace-summary')?.textContent).toContain(
       '1 域',
     )
+    expect(view.container.querySelectorAll('.hermod-lens button').length).toBe(7)
+    expect(
+      view.container.querySelector('.hermod-mark-image')?.getAttribute('src'),
+    ).toContain('hermod-mark.jpg')
 
     const mcu = [...view.container.querySelectorAll('.hermod-graph-node')].find(
       (node) => node.querySelector('strong')?.textContent === '主控单元',

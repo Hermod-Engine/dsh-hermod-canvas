@@ -39,17 +39,21 @@ export function GraphCanvas({
   const clampZoom = (value: number): number =>
     Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100))
 
-  const fit = (): void => {
+  const fit = (readable = false): void => {
     const width = viewport.current?.clientWidth || 1000
     const height = viewport.current?.clientHeight || 720
-    const scale = clampZoom(
+    const fitted = clampZoom(
       Math.min(
         (width - 48) / Math.max(1, layout.bounds.width),
         (height - 32) / Math.max(1, layout.bounds.height),
         1,
       ),
     )
-    setZoom(scale)
+    // A four-column graph can fit a narrow pane only by shrinking labels below
+    // a useful size. On first load prefer a readable scale and let the minimap
+    // provide the overview; the toolbar's "适配" still fits the whole graph.
+    const readableFloor = width < 480 ? 0.5 : 0.7
+    setZoom(readable ? Math.max(readableFloor, fitted) : fitted)
     setPan({ x: 24, y: 16 })
   }
 
@@ -57,7 +61,7 @@ export function GraphCanvas({
   useEffect(() => {
     if (fitted.current) return
     fitted.current = true
-    fit()
+    fit(true)
     // Fit once when the first layout arrives; user zoom/pan wins afterwards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout.bounds.width, layout.bounds.height])
@@ -71,7 +75,7 @@ export function GraphCanvas({
         <button type="button" onClick={() => setZoom((value) => clampZoom(value - 0.1))}>
           缩小
         </button>
-        <button type="button" onClick={fit}>
+        <button type="button" onClick={() => fit()}>
           适配
         </button>
         <span>{Math.round(zoom * 100)}%</span>

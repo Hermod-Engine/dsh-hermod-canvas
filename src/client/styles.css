@@ -4037,3 +4037,2031 @@
 .hermod-design-list[data-tone='critical'] > li {
   border-left: 2px solid color-mix(in srgb, #c0504d 70%, transparent);
 }
+
+/* ==========================================================================
+   Hermod UI v2 — precision instrument
+   --------------------------------------------------------------------------
+   The organization mark is a white line-art silhouette on black; the interface
+   borrows that discipline: monochrome structure, drafting-grid surfaces, mono
+   metadata, and a single signal-orange accent reserved for focus and blockers.
+   Everything derives from Canvas/CanvasText so DSH light and dark themes stay
+   legible without a second palette.
+   ========================================================================== */
+
+.hermod-canvas {
+  --h-bg: Canvas;
+  --h-surface: color-mix(in srgb, Canvas 96%, CanvasText 4%);
+  --h-surface-2: color-mix(in srgb, Canvas 92%, CanvasText 8%);
+  --h-surface-3: color-mix(in srgb, Canvas 87%, CanvasText 13%);
+  --h-ink: CanvasText;
+  --h-text: color-mix(in srgb, CanvasText 90%, transparent);
+  --h-text-2: color-mix(in srgb, CanvasText 64%, transparent);
+  --h-text-3: color-mix(in srgb, CanvasText 55%, transparent);
+  --h-line: color-mix(in srgb, CanvasText 16%, transparent);
+  --h-line-soft: color-mix(in srgb, CanvasText 9%, transparent);
+  --h-line-strong: color-mix(in srgb, CanvasText 30%, transparent);
+  --h-accent: #c2410c;
+  --h-accent-soft: color-mix(in srgb, var(--h-accent) 10%, transparent);
+  --h-ok: color-mix(in srgb, #2f9e44 82%, CanvasText 18%);
+  --h-warn: color-mix(in srgb, #b07d18 84%, CanvasText 16%);
+  --h-danger: color-mix(in srgb, #c92a2a 86%, CanvasText 14%);
+  --h-info: color-mix(in srgb, #1971c2 84%, CanvasText 16%);
+  --h-font: "Avenir Next", "Segoe UI Variable", "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --h-mono: "SFMono-Regular", "Cascadia Code", "Roboto Mono", Menlo, Consolas,
+    monospace;
+  --h-r: 2px;
+  --h-r-lg: 4px;
+  --h-ease: cubic-bezier(0.2, 0, 0, 1);
+  color: var(--h-text);
+  background: var(--h-bg);
+  font: 12.5px/1.5 var(--h-font);
+  font-feature-settings: "tnum" 1;
+}
+
+.hermod-canvas *,
+.hermod-canvas *::before,
+.hermod-canvas *::after {
+  box-sizing: border-box;
+}
+
+.hermod-canvas ::selection {
+  background: var(--h-accent);
+  color: var(--h-bg);
+}
+
+.hermod-canvas :focus-visible {
+  outline: 2px solid var(--h-accent);
+  outline-offset: 2px;
+}
+
+.hermod-canvas button,
+.hermod-canvas input,
+.hermod-canvas select,
+.hermod-canvas textarea {
+  font-family: inherit;
+}
+
+.hermod-canvas button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hermod-canvas :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  min-height: 28px;
+  padding: 5px 8px;
+  border: 1px solid var(--h-line);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+  color: var(--h-ink);
+  font-size: 11.5px;
+  transition: border-color 140ms var(--h-ease), box-shadow 140ms var(--h-ease);
+}
+
+.hermod-canvas :is(input:not([type='checkbox']):not([type='radio']), select, textarea):hover {
+  border-color: var(--h-line-strong);
+}
+
+.hermod-canvas :is(input:not([type='checkbox']):not([type='radio']), select, textarea):focus {
+  outline: none;
+  border-color: var(--h-accent);
+  box-shadow: 0 0 0 2px var(--h-accent-soft);
+}
+
+.hermod-canvas input::placeholder,
+.hermod-canvas textarea::placeholder {
+  color: var(--h-text-3);
+}
+
+.hermod-canvas code,
+.hermod-canvas kbd,
+.hermod-canvas time {
+  font-family: var(--h-mono);
+  font-feature-settings: "tnum" 1;
+}
+
+.hermod-canvas ::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+.hermod-canvas ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--h-line-strong);
+  background-clip: padding-box;
+}
+
+.hermod-canvas ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- Buttons ------------------------------------------------------ */
+
+.hermod-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 3px 9px;
+  border: 1px solid var(--h-line);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+  color: var(--h-text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms var(--h-ease), border-color 140ms var(--h-ease),
+    color 140ms var(--h-ease);
+}
+
+.hermod-button:hover:not(:disabled) {
+  border-color: var(--h-line-strong);
+  background: var(--h-surface-2);
+  color: var(--h-ink);
+}
+
+.hermod-button[data-active] {
+  border-color: var(--h-ink);
+  background: var(--h-ink);
+  color: var(--h-bg);
+}
+
+.hermod-button[data-active]:hover:not(:disabled) {
+  background: var(--h-ink);
+  color: var(--h-bg);
+}
+
+.hermod-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.hermod-button--primary,
+.hermod-button-primary {
+  border-color: var(--h-accent);
+  background: var(--h-accent);
+  color: #fff;
+}
+
+.hermod-button--primary:hover:not(:disabled),
+.hermod-button-primary:hover:not(:disabled) {
+  border-color: var(--h-accent);
+  background: color-mix(in srgb, var(--h-accent) 86%, #000);
+  color: #fff;
+}
+
+.hermod-button--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--h-text-2);
+}
+
+.hermod-button--ghost:hover:not(:disabled) {
+  border-color: var(--h-line);
+  background: var(--h-surface-2);
+  color: var(--h-ink);
+}
+
+/* ---------- Notices ------------------------------------------------------ */
+
+.hermod-banner,
+.hermod-inspector-error {
+  margin: 6px 0;
+  padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--h-danger) 28%, transparent);
+  border-left: 3px solid var(--h-danger);
+  border-radius: 0 var(--h-r) var(--h-r) 0;
+  background: color-mix(in srgb, var(--h-danger) 7%, transparent);
+  color: var(--h-text);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.hermod-note {
+  margin: 6px 0;
+  padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--h-ok) 26%, transparent);
+  border-left: 3px solid var(--h-ok);
+  border-radius: 0 var(--h-r) var(--h-r) 0;
+  background: color-mix(in srgb, var(--h-ok) 6%, transparent);
+  color: var(--h-text);
+  font-size: 11px;
+}
+
+.hermod-workspace > .hermod-banner,
+.hermod-workspace > .hermod-note {
+  margin: 0;
+  border-left-width: 0;
+  border-right: 0;
+  border-top: 0;
+  border-radius: 0;
+}
+
+.hermod-empty,
+.hermod-tree-hint {
+  color: var(--h-text-2);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+/* ---------- Application header ------------------------------------------ */
+
+.hermod-header {
+  min-height: 50px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--h-ink);
+  background: var(--h-bg);
+  backdrop-filter: none;
+}
+
+.hermod-title {
+  gap: 10px;
+  min-width: 0;
+}
+
+.hermod-mark-image,
+.hermod-sidebar-mark {
+  display: block;
+  flex: none;
+  border-radius: 2px;
+  background: #000;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px color-mix(in srgb, CanvasText 24%, transparent);
+}
+
+.hermod-title-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.hermod-title strong {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--h-ink);
+}
+
+.hermod-subtitle {
+  overflow: hidden;
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hermod-header-actions {
+  gap: 8px;
+}
+
+.hermod-header-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  border: 1px solid var(--h-line-strong);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+  color: var(--h-ink);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.hermod-header-state::before {
+  width: 5px;
+  height: 5px;
+  background: var(--h-text-3);
+  content: '';
+}
+
+.hermod-header-state[data-state='Draft']::before {
+  background: var(--h-accent);
+}
+
+.hermod-header-state[data-state='Proposed']::before {
+  background: var(--h-info);
+}
+
+.hermod-header-state[data-state='Accepted']::before {
+  background: var(--h-ok);
+}
+
+.hermod-header-state[data-state='Rejected']::before {
+  background: var(--h-danger);
+}
+
+/* ---------- Workspace chrome -------------------------------------------- */
+
+.hermod-workspace-head {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--h-line);
+  background: var(--h-surface);
+}
+
+.hermod-workspace-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--h-line-soft);
+}
+
+.hermod-canvas-picker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.hermod-canvas-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hermod-canvas-switch select {
+  width: min(280px, 34vw);
+  min-height: 26px;
+  padding: 3px 24px 3px 7px;
+  font-family: var(--h-font);
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.hermod-workspace-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.hermod-workspace-tools .hermod-button {
+  min-height: 25px;
+  font-size: 10.5px;
+}
+
+.hermod-workspace-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 14px;
+}
+
+.hermod-lens {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.hermod-lens::-webkit-scrollbar {
+  display: none;
+}
+
+.hermod-lens button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 9px 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--h-text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 140ms var(--h-ease), background 140ms var(--h-ease);
+}
+
+.hermod-lens button i {
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8px;
+  font-style: normal;
+  letter-spacing: 0.04em;
+}
+
+.hermod-lens button:hover {
+  background: var(--h-surface-2);
+  color: var(--h-ink);
+}
+
+.hermod-lens button[data-active] {
+  border-bottom-color: var(--h-accent);
+  background: transparent;
+  color: var(--h-ink);
+  font-weight: 600;
+}
+
+.hermod-lens button[data-active] i {
+  color: var(--h-accent);
+}
+
+.hermod-workspace-summary {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-left: auto;
+  color: var(--h-text-3);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.hermod-workspace-summary-empty {
+  font-family: var(--h-mono);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+}
+
+.hermod-summary-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 0 8px;
+  border-left: 1px solid var(--h-line);
+}
+
+.hermod-summary-count b {
+  color: var(--h-ink);
+  font-family: var(--h-mono);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hermod-summary-count i {
+  color: var(--h-text-3);
+  font-size: 9px;
+  font-style: normal;
+}
+
+.hermod-revision-tag {
+  margin-left: 8px;
+  padding: 2px 6px;
+  border: 1px solid var(--h-line-strong);
+  border-radius: var(--h-r);
+  color: var(--h-ink);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+/* ---------- Three-pane workspace ---------------------------------------- */
+
+.hermod-workspace-body {
+  grid-template-columns: 232px minmax(0, 1fr) 332px;
+  background: var(--h-bg);
+}
+
+.hermod-workspace-nav,
+.hermod-workspace-inspector {
+  gap: 0;
+  padding: 0;
+  border-color: var(--h-line);
+  background: var(--h-surface);
+}
+
+.hermod-workspace-nav section {
+  padding: 12px 10px 10px;
+  border-bottom: 1px solid var(--h-line-soft);
+}
+
+.hermod-workspace-nav section > header {
+  margin-bottom: 7px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--h-line-soft);
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.hermod-workspace-nav section > header span {
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 9px;
+}
+
+.hermod-workspace-outline,
+.hermod-workspace-actions {
+  gap: 2px;
+}
+
+.hermod-workspace-outline button {
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--h-r);
+  color: var(--h-text);
+  font-size: 11px;
+  transition: background 120ms var(--h-ease), color 120ms var(--h-ease);
+}
+
+.hermod-workspace-outline li[data-kind='domain'] button {
+  padding-left: 6px;
+  color: var(--h-ink);
+  font-weight: 600;
+}
+
+.hermod-workspace-outline li[data-kind='card'] button {
+  padding-left: 17px;
+  color: var(--h-text-2);
+}
+
+.hermod-workspace-outline button:hover {
+  border-color: transparent;
+  background: var(--h-surface-3);
+  color: var(--h-ink);
+}
+
+.hermod-workspace-outline button[data-active] {
+  border-color: var(--h-ink);
+  background: var(--h-ink);
+  color: var(--h-bg);
+}
+
+.hermod-workspace-outline button[data-active] em,
+.hermod-workspace-outline button[data-active] i {
+  color: color-mix(in srgb, var(--h-bg) 68%, transparent);
+}
+
+.hermod-workspace-outline button em {
+  color: var(--h-warn);
+  font-family: var(--h-mono);
+  font-size: 8px;
+  letter-spacing: 0.02em;
+}
+
+.hermod-workspace-outline button i {
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 10px;
+}
+
+.hermod-workspace-actions button {
+  padding: 6px 8px;
+  border: 1px solid var(--h-line);
+  border-left: 2px solid var(--h-text-3);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+  transition: background 120ms var(--h-ease), border-color 120ms var(--h-ease);
+}
+
+.hermod-workspace-actions button:hover {
+  background: var(--h-surface-2);
+}
+
+.hermod-workspace-actions button strong {
+  color: var(--h-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.hermod-workspace-actions button small {
+  color: var(--h-text-2);
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+.hermod-workspace-actions button em {
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+}
+
+.hermod-workspace-actions li[data-priority='critical'] button {
+  border-color: color-mix(in srgb, var(--h-danger) 30%, transparent);
+  border-left-color: var(--h-danger);
+  background: color-mix(in srgb, var(--h-danger) 5%, var(--h-bg));
+}
+
+.hermod-workspace-actions li[data-priority='high'] button {
+  border-left-color: var(--h-accent);
+}
+
+/* ---------- Graph surface ------------------------------------------------ */
+
+.hermod-workspace-main {
+  display: flex;
+  flex-direction: column;
+  background: var(--h-bg);
+}
+
+.hermod-graph-viewport {
+  background-color: var(--h-bg);
+  background-image:
+    linear-gradient(to right, var(--h-line-soft) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--h-line-soft) 1px, transparent 1px),
+    linear-gradient(to right, color-mix(in srgb, CanvasText 7%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, CanvasText 7%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+}
+
+.hermod-graph-toolbar {
+  top: 10px;
+  right: 10px;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--h-line-strong);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+  box-shadow: 0 1px 0 var(--h-line-soft);
+  font-size: 10px;
+}
+
+.hermod-graph-toolbar button {
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 1px;
+  color: var(--h-text);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  transition: background 120ms var(--h-ease), color 120ms var(--h-ease);
+}
+
+.hermod-graph-toolbar button:hover {
+  background: var(--h-ink);
+  color: var(--h-bg);
+}
+
+.hermod-graph-toolbar span {
+  padding: 0 6px;
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hermod-graph-edge-line {
+  stroke: var(--h-text-3);
+  stroke-width: 1.1;
+}
+
+.hermod-graph-edge[data-kind='hierarchy'] .hermod-graph-edge-line {
+  stroke: color-mix(in srgb, CanvasText 22%, transparent);
+  stroke-dasharray: 2 4;
+}
+
+.hermod-graph-edge[data-kind='depends'] .hermod-graph-edge-line {
+  stroke: var(--h-text-3);
+}
+
+.hermod-graph-edge[data-kind='provides'] .hermod-graph-edge-line {
+  stroke: var(--h-warn);
+}
+
+.hermod-graph-edge[data-kind='interface'] .hermod-graph-edge-line {
+  stroke: var(--h-info);
+}
+
+.hermod-graph-edge[data-kind='mechanical'] .hermod-graph-edge-line {
+  stroke: var(--h-ok);
+}
+
+.hermod-graph-edge[data-kind='produces'] .hermod-graph-edge-line {
+  stroke: color-mix(in srgb, var(--h-accent) 68%, transparent);
+  stroke-dasharray: 5 4;
+}
+
+.hermod-graph-edge[data-status='warning'] .hermod-graph-edge-line {
+  stroke: var(--h-warn);
+  stroke-width: 1.7;
+}
+
+.hermod-graph-edge[data-status='blocked'] .hermod-graph-edge-line {
+  stroke: var(--h-danger);
+  stroke-width: 1.9;
+}
+
+.hermod-graph-edge[data-selected] .hermod-graph-edge-line,
+.hermod-graph-edge:focus-visible .hermod-graph-edge-line {
+  stroke: var(--h-accent);
+  stroke-width: 2.2;
+}
+
+.hermod-graph-edge-label {
+  fill: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8px;
+  letter-spacing: 0.02em;
+}
+
+.hermod-graph-node {
+  gap: 2px;
+  padding: 7px 8px 6px 11px;
+  border: 1px solid var(--h-line-strong);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+  color: var(--h-text);
+  box-shadow: 0 1px 0 var(--h-line-soft);
+  transition: border-color 140ms var(--h-ease), box-shadow 140ms var(--h-ease),
+    background 140ms var(--h-ease);
+}
+
+.hermod-graph-node::before {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  width: 3px;
+  background: var(--h-text-3);
+  content: '';
+}
+
+.hermod-graph-node:hover {
+  border-color: var(--h-ink);
+  background: var(--h-surface);
+}
+
+.hermod-graph-node:focus-visible,
+.hermod-graph-node[data-selected] {
+  outline: 2px solid var(--h-ink);
+  outline-offset: 1px;
+  border-color: var(--h-ink);
+  box-shadow: 0 0 0 4px var(--h-accent-soft);
+}
+
+.hermod-graph-node[data-kind='product'] {
+  border-color: var(--h-ink);
+  background: var(--h-ink);
+  color: var(--h-bg);
+}
+
+.hermod-graph-node[data-kind='product']::before {
+  background: var(--h-accent);
+}
+
+.hermod-graph-node[data-kind='product'] :is(strong, .hermod-graph-node-kind) {
+  color: var(--h-bg);
+}
+
+.hermod-graph-node[data-kind='product'] .hermod-graph-node-summary,
+.hermod-graph-node[data-kind='product'] .hermod-graph-node-meta {
+  color: color-mix(in srgb, var(--h-bg) 66%, transparent);
+}
+
+.hermod-graph-node[data-kind='product'] .hermod-graph-status {
+  background: color-mix(in srgb, var(--h-bg) 16%, transparent);
+  color: var(--h-bg);
+}
+
+.hermod-graph-node[data-kind='domain'] {
+  border-color: var(--h-line);
+  background: var(--h-surface-2);
+}
+
+.hermod-graph-node[data-kind='domain']::before {
+  background: var(--h-ink);
+}
+
+.hermod-graph-node[data-kind='card']::before {
+  background: color-mix(in srgb, CanvasText 36%, transparent);
+}
+
+.hermod-graph-node[data-kind='artifact'] {
+  border-color: var(--h-line-strong);
+  border-style: solid;
+  background: var(--h-surface);
+}
+
+.hermod-graph-node[data-kind='artifact']::before {
+  background: var(--h-accent);
+}
+
+.hermod-graph-node[data-status='failed'] {
+  border-color: var(--h-danger);
+}
+
+.hermod-graph-node[data-status='failed']::before {
+  background: var(--h-danger);
+}
+
+.hermod-graph-node[data-missing] {
+  border-left: 0;
+  box-shadow: inset 3px 0 0 var(--h-warn), 0 1px 0 var(--h-line-soft);
+}
+
+.hermod-graph-node[data-orphaned] {
+  border-color: var(--h-danger);
+}
+
+.hermod-graph-node-kind {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hermod-graph-node-kind b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 13px;
+  height: 12px;
+  padding: 0 2px;
+  background: var(--h-ink);
+  color: var(--h-bg);
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hermod-graph-node[data-kind='product'] .hermod-graph-node-kind b {
+  background: var(--h-accent);
+  color: #fff;
+}
+
+.hermod-graph-node[data-kind='domain'] .hermod-graph-node-kind b {
+  background: transparent;
+  color: var(--h-ink);
+  outline: 1px solid var(--h-line-strong);
+}
+
+.hermod-graph-node[data-kind='artifact'] .hermod-graph-node-kind b {
+  background: var(--h-accent);
+  color: #fff;
+}
+
+.hermod-graph-node strong {
+  color: var(--h-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.hermod-graph-node-summary {
+  color: var(--h-text-2);
+  font-size: 9px;
+}
+
+.hermod-graph-node-meta {
+  gap: 5px;
+  color: var(--h-text-2);
+  font-size: 8.5px;
+}
+
+.hermod-graph-node-meta em {
+  color: var(--h-ok);
+  font-family: var(--h-mono);
+  font-size: 8px;
+}
+
+.hermod-graph-node-meta em[data-tone='warn'] {
+  color: var(--h-warn);
+}
+
+.hermod-graph-status {
+  padding: 0 4px;
+  border-radius: 1px;
+  background: var(--h-surface-3);
+  color: var(--h-text);
+  font-family: var(--h-mono);
+  font-size: 8px;
+}
+
+.hermod-graph-badges {
+  gap: 3px;
+}
+
+.hermod-graph-badges b {
+  padding: 0 4px;
+  border: 1px solid var(--h-line);
+  border-radius: 1px;
+  background: transparent;
+  color: var(--h-text-2);
+  font-family: var(--h-mono);
+  font-size: 7.5px;
+  font-weight: 500;
+}
+
+.hermod-graph-badges b[data-tone='critical'] {
+  border-color: color-mix(in srgb, var(--h-danger) 45%, transparent);
+  background: color-mix(in srgb, var(--h-danger) 9%, transparent);
+  color: var(--h-danger);
+}
+
+.hermod-graph-badges b[data-tone='warn'] {
+  border-color: color-mix(in srgb, var(--h-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--h-warn) 9%, transparent);
+  color: var(--h-warn);
+}
+
+.hermod-graph-badges b[data-tone='decision'] {
+  border-color: color-mix(in srgb, var(--h-accent) 45%, transparent);
+  background: var(--h-accent-soft);
+  color: var(--h-accent);
+}
+
+.hermod-graph-collapsed-hint {
+  left: 10px;
+  bottom: 10px;
+  padding: 2px 6px;
+  border: 1px solid var(--h-line);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8px;
+}
+
+.hermod-graph-minimap {
+  right: 10px;
+  bottom: 10px;
+  width: 158px;
+  max-height: 124px;
+  border: 1px solid var(--h-ink);
+  border-radius: var(--h-r);
+  background: color-mix(in srgb, var(--h-bg) 94%, transparent);
+  box-shadow: 0 2px 0 var(--h-line-soft);
+}
+
+.hermod-graph-minimap rect {
+  fill: color-mix(in srgb, CanvasText 34%, transparent);
+}
+
+.hermod-graph-minimap rect[data-kind='product'] {
+  fill: var(--h-ink);
+}
+
+.hermod-graph-minimap rect[data-kind='domain'] {
+  fill: color-mix(in srgb, CanvasText 50%, transparent);
+}
+
+.hermod-graph-minimap rect[data-kind='artifact'] {
+  fill: var(--h-accent);
+}
+
+.hermod-graph-minimap rect[data-selected] {
+  fill: var(--h-danger);
+}
+
+/* ---------- Inspector ---------------------------------------------------- */
+
+.hermod-workspace-inspector {
+  padding: 0 0 12px;
+}
+
+.hermod-workspace-inspector > header {
+  gap: 3px;
+  padding: 13px 13px 10px;
+  border-bottom: 1px solid var(--h-line);
+}
+
+.hermod-inspector-kind {
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.hermod-workspace-inspector > header strong {
+  color: var(--h-ink);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.hermod-inspector-status {
+  color: var(--h-text-2);
+  font-family: var(--h-mono);
+  font-size: 9px;
+}
+
+.hermod-inspector-summary {
+  margin: 10px 13px 0;
+  color: var(--h-text-2);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.hermod-inspector-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 13px 0;
+}
+
+.hermod-inspector-badges span {
+  padding: 1px 5px;
+  border: 1px solid var(--h-line);
+  border-radius: 1px;
+  background: transparent;
+  color: var(--h-text-2);
+  font-family: var(--h-mono);
+  font-size: 8px;
+}
+
+.hermod-inspector-badges span[data-tone='critical'] {
+  border-color: color-mix(in srgb, var(--h-danger) 42%, transparent);
+  color: var(--h-danger);
+}
+
+.hermod-inspector-badges span[data-tone='warn'] {
+  border-color: color-mix(in srgb, var(--h-warn) 42%, transparent);
+  color: var(--h-warn);
+}
+
+.hermod-inspector-badges span[data-tone='ok'] {
+  border-color: color-mix(in srgb, var(--h-ok) 42%, transparent);
+  color: var(--h-ok);
+}
+
+.hermod-inspector-facts {
+  margin: 10px 13px 0;
+  display: grid;
+  gap: 0;
+}
+
+.hermod-inspector-facts div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px dotted var(--h-line);
+}
+
+.hermod-inspector-facts dt {
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.04em;
+}
+
+.hermod-inspector-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--h-ink);
+  font-size: 10.5px;
+}
+
+.hermod-inspector-section {
+  margin: 12px 13px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--h-line);
+}
+
+.hermod-inspector-section > strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.hermod-inspector-section ul {
+  font-size: 10.5px;
+}
+
+.hermod-inspector-ports li {
+  border-bottom: 1px dotted var(--h-line);
+}
+
+.hermod-inspector-ports code {
+  color: var(--h-ink);
+  font-size: 9.5px;
+}
+
+.hermod-inspector-ports span {
+  color: var(--h-text-2);
+  font-size: 9px;
+}
+
+.hermod-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 10px 13px 0;
+}
+
+.hermod-inspector-tabs {
+  display: flex;
+  gap: 0;
+  margin: 0;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--h-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.hermod-inspector-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.hermod-inspector-tabs button {
+  flex: none;
+  padding: 8px 8px 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--h-text-2);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hermod-inspector-tabs button:hover {
+  background: var(--h-surface-2);
+  color: var(--h-ink);
+}
+
+.hermod-inspector-tabs button[data-active] {
+  border-bottom-color: var(--h-accent);
+  background: transparent;
+  color: var(--h-ink);
+  font-weight: 600;
+}
+
+/* ---------- Panels shared surfaces --------------------------------------- */
+
+.hermod-drawing-panel,
+.hermod-selection-panel,
+.hermod-bom-panel,
+.hermod-debug,
+.hermod-evidence,
+.hermod-decision,
+.hermod-design-panel,
+.hermod-manufacturing,
+.hermod-firmware,
+.hermod-contract-panel {
+  padding: 12px 13px;
+}
+
+.hermod-drawing-header,
+.hermod-bom > header,
+.hermod-debug > header,
+.hermod-evidence-block > header {
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--h-line);
+}
+
+.hermod-drawing-header strong,
+.hermod-bom > header strong,
+.hermod-debug > header strong,
+.hermod-evidence-block h3 {
+  color: var(--h-ink);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.hermod-drawing-header span,
+.hermod-bom > header span,
+.hermod-debug > header span {
+  color: var(--h-text-2);
+  font-family: var(--h-mono);
+  font-size: 9px;
+}
+
+.hermod-selection-primary,
+.hermod-decision,
+.hermod-evidence,
+.hermod-debug-cases > li,
+.hermod-review-batch,
+.hermod-history-panel,
+.hermod-knowledge-panel,
+.hermod-review-compare {
+  border: 1px solid var(--h-line);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+}
+
+.hermod-selection-primary {
+  padding: 10px;
+  border-left: 2px solid var(--h-ink);
+}
+
+.hermod-selection-primary strong {
+  color: var(--h-ink);
+  font-size: 13px;
+}
+
+.hermod-selection-primary em {
+  color: var(--h-text-2);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  font-style: normal;
+}
+
+.hermod-selection-alternates li,
+.hermod-debug-suggestions > li,
+.hermod-decision li,
+.hermod-drawing-contributors button {
+  border-color: var(--h-line);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+}
+
+.hermod-decision li button,
+.hermod-decision li[data-selected] button,
+.hermod-decision li[data-recommended] button {
+  border-radius: var(--h-r);
+}
+
+.hermod-decision li[data-selected] button {
+  border-color: var(--h-accent);
+  background: var(--h-accent-soft);
+}
+
+.hermod-decision li[data-recommended] button {
+  border-left: 2px solid var(--h-ok);
+}
+
+.hermod-decision h3 {
+  color: var(--h-ink);
+  font-size: 12px;
+}
+
+.hermod-decision input {
+  border-radius: var(--h-r);
+}
+
+.hermod-decision footer {
+  border-top: 1px solid var(--h-line-soft);
+}
+
+.hermod-evidence-block {
+  margin-top: 10px;
+}
+
+.hermod-evidence-block h3 {
+  font-family: var(--h-font);
+}
+
+.hermod-evidence-cards {
+  gap: 6px;
+}
+
+.hermod-bom {
+  padding: 0;
+}
+
+.hermod-bom > header {
+  margin-bottom: 8px;
+}
+
+.hermod-bom table {
+  font-size: 10px;
+}
+
+.hermod-bom th {
+  border-bottom: 1px solid var(--h-ink);
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hermod-bom th,
+.hermod-bom td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--h-line-soft);
+}
+
+.hermod-bom td strong {
+  color: var(--h-ink);
+  font-size: 10.5px;
+}
+
+.hermod-bom-totals span {
+  border-radius: 1px;
+  background: var(--h-surface-2);
+  color: var(--h-text);
+  font-family: var(--h-mono);
+  font-size: 8.5px;
+}
+
+.hermod-bom tr[data-risk] td {
+  background: color-mix(in srgb, var(--h-warn) 6%, transparent);
+}
+
+.hermod-bom-check,
+.hermod-bom-missing {
+  border: 1px solid var(--h-line);
+  border-left: 2px solid var(--h-warn);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+}
+
+.hermod-bom-check[data-passed] {
+  border-left-color: var(--h-ok);
+}
+
+.hermod-debug-report input,
+.hermod-debug-confirm input,
+.hermod-debug-resolve input {
+  border-radius: var(--h-r);
+}
+
+.hermod-debug-cases > li {
+  padding: 8px;
+}
+
+.hermod-debug-cases > li[data-status='confirmed'] {
+  border-left: 2px solid var(--h-ok);
+}
+
+.hermod-debug-candidates button {
+  border-radius: 1px;
+  border-color: var(--h-line);
+}
+
+.hermod-debug-upgrades {
+  border-color: var(--h-line);
+  border-radius: var(--h-r);
+  background: var(--h-surface);
+}
+
+.hermod-debug-upgrades > header strong {
+  color: var(--h-ink);
+  font-size: 11px;
+}
+
+.hermod-debug-upgrades li[data-priority='recommended'] label {
+  border-left: 2px solid var(--h-accent);
+}
+
+.hermod-design-list > li {
+  border-radius: 1px;
+  background: var(--h-surface-2);
+  font-size: 9.5px;
+}
+
+.hermod-design-list > li code {
+  font-size: 9px;
+}
+
+.hermod-drawing-source {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--h-line-soft);
+}
+
+.hermod-drawing-actions,
+.hermod-inspector-actions {
+  gap: 5px;
+}
+
+.hermod-drawing-preview {
+  border: 1px solid var(--h-line);
+  border-radius: var(--h-r);
+  background:
+    linear-gradient(var(--h-line-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--h-line-soft) 1px, transparent 1px);
+  background-color: var(--h-bg);
+  background-size: 16px 16px;
+}
+
+.hermod-contract-panel textarea {
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+  font-family: var(--h-mono);
+  font-size: 10px;
+}
+
+/* ---------- Dock and revision input -------------------------------------- */
+
+.hermod-dock {
+  max-height: 172px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--h-ink);
+  background: var(--h-surface-2);
+}
+
+.hermod-dock > header {
+  gap: 8px;
+}
+
+.hermod-dock > header strong {
+  color: var(--h-ink);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hermod-dock-hint {
+  color: var(--h-text-2);
+  font-size: 9.5px;
+}
+
+.hermod-dock-tasks {
+  gap: 5px;
+}
+
+.hermod-dock-tasks li {
+  gap: 3px;
+  padding: 2px 5px;
+  border: 1px solid var(--h-line);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+}
+
+.hermod-dock-tasks li[data-status='running'] {
+  border-color: var(--h-info);
+  background: color-mix(in srgb, var(--h-info) 7%, var(--h-bg));
+}
+
+.hermod-dock-tasks li[data-status='done'] {
+  border-color: color-mix(in srgb, var(--h-ok) 55%, transparent);
+}
+
+.hermod-dock-tasks li[data-status='failed'] {
+  border-color: var(--h-danger);
+  background: color-mix(in srgb, var(--h-danger) 6%, var(--h-bg));
+}
+
+.hermod-dock-tasks li > button {
+  font-size: 9.5px;
+}
+
+.hermod-dock-tasks li > button strong {
+  font-weight: 600;
+}
+
+.hermod-dock-tasks li > button small {
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8px;
+}
+
+.hermod-dock-error {
+  color: var(--h-danger);
+  font-family: var(--h-mono);
+  font-size: 8px;
+}
+
+.hermod-review-batch {
+  margin-bottom: 8px;
+  padding: 8px;
+}
+
+.hermod-review-batch > header strong {
+  color: var(--h-ink);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hermod-review-batch ul {
+  margin-top: 6px;
+}
+
+.hermod-review-batch li {
+  border-top: 1px dotted var(--h-line);
+}
+
+.hermod-revision-bar {
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--h-line);
+  background: var(--h-bg);
+}
+
+.hermod-revision-bar input {
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid var(--h-line);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+  font-size: 11px;
+}
+
+.hermod-revision-bar input:focus {
+  border-color: var(--h-accent);
+}
+
+.hermod-revision-bar .hermod-button {
+  border-color: var(--h-ink);
+  background: var(--h-ink);
+  color: var(--h-bg);
+}
+
+.hermod-revision-bar .hermod-button:hover:not(:disabled) {
+  border-color: var(--h-accent);
+  background: var(--h-accent);
+  color: #fff;
+}
+
+/* ---------- Search ------------------------------------------------------- */
+
+.hermod-search-backdrop {
+  background: color-mix(in srgb, CanvasText 36%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.hermod-search-panel {
+  width: min(660px, calc(100vw - 32px));
+  margin: 9vh auto 0;
+  padding: 0;
+  border: 1px solid var(--h-ink);
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+  box-shadow: 0 24px 70px color-mix(in srgb, #000 24%, transparent);
+}
+
+.hermod-search-panel header {
+  display: flex;
+  gap: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--h-ink);
+}
+
+.hermod-search-panel header input {
+  flex: 1;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--h-ink);
+  font-size: 13px;
+}
+
+.hermod-search-panel header input:focus {
+  box-shadow: none;
+}
+
+.hermod-search-panel header .hermod-button {
+  border: 0;
+  border-left: 1px solid var(--h-line);
+  border-radius: 0;
+  padding: 0 14px;
+  font-family: var(--h-mono);
+  font-size: 9px;
+}
+
+.hermod-search-panel > p {
+  padding: 12px 14px;
+}
+
+.hermod-search-results {
+  margin: 0;
+  padding: 4px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+
+.hermod-search-results button {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 4px 8px;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--h-r);
+  background: transparent;
+}
+
+.hermod-search-results button[data-active] {
+  border-color: var(--h-line);
+  background: var(--h-surface-2);
+}
+
+.hermod-search-kind {
+  grid-row: 1 / span 2;
+  align-self: start;
+  padding: 1px 4px;
+  border: 1px solid var(--h-line);
+  border-radius: 1px;
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8px;
+  text-align: center;
+}
+
+.hermod-search-results strong {
+  color: var(--h-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.hermod-search-results small {
+  color: var(--h-text-2);
+  font-size: 9.5px;
+}
+
+/* ---------- Inline history / knowledge / compare ------------------------- */
+
+.hermod-history-panel,
+.hermod-knowledge-panel,
+.hermod-review-compare {
+  margin: 8px 14px 0;
+  padding: 10px 12px;
+}
+
+.hermod-history-panel > header,
+.hermod-knowledge-panel > header,
+.hermod-review-compare > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--h-line);
+}
+
+.hermod-history-panel > header strong,
+.hermod-knowledge-panel > header strong,
+.hermod-review-compare > header strong {
+  color: var(--h-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.hermod-history-list li {
+  grid-template-columns: 128px 82px minmax(0, 1fr);
+  padding: 4px 0;
+  border-bottom: 1px dotted var(--h-line);
+  color: var(--h-text);
+  font-size: 9.5px;
+}
+
+.hermod-history-list time {
+  color: var(--h-text-3);
+  font-family: var(--h-mono);
+  font-size: 8.5px;
+}
+
+.hermod-knowledge-list > li,
+.hermod-review-compare-list > li {
+  border-radius: var(--h-r);
+  background: var(--h-surface-2);
+  border-left: 2px solid var(--h-line-strong);
+}
+
+.hermod-knowledge-totals {
+  border-bottom: 1px solid var(--h-line);
+}
+
+/* ---------- Empty state -------------------------------------------------- */
+
+.hermod-workspace-empty {
+  width: min(780px, 100%);
+  margin: 0 auto;
+  padding: 32px 24px 40px;
+}
+
+.hermod-empty-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin-bottom: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--h-ink);
+}
+
+.hermod-empty-intro strong {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--h-ink);
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.hermod-empty-intro p {
+  max-width: 58ch;
+  margin: 0;
+  color: var(--h-text-2);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.hermod-workspace-empty .hermod-empty {
+  display: none;
+}
+
+.hermod-workspace-empty .hermod-form-grid {
+  gap: 12px 14px;
+}
+
+.hermod-workspace-empty .hermod-board-head h2 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Responsive --------------------------------------------------- */
+
+@media (max-width: 1180px) {
+  .hermod-workspace-body {
+    grid-template-columns: 208px minmax(0, 1fr) 304px;
+  }
+
+  .hermod-workspace-tools .hermod-button {
+    padding-inline: 7px;
+  }
+}
+
+@media (max-width: 980px) {
+  .hermod-workspace-head {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+  }
+
+  .hermod-workspace-context {
+    align-items: flex-start;
+  }
+
+  .hermod-workspace-summary {
+    width: 100%;
+    margin: 0;
+    padding: 5px 0 7px;
+    overflow-x: auto;
+  }
+
+  .hermod-workspace-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .hermod-workspace-inspector {
+    max-height: 42vh;
+    border-top: 1px solid var(--h-ink);
+  }
+
+  .hermod-canvas-switch select {
+    width: min(230px, 46vw);
+  }
+
+  .hermod-workspace-empty {
+    padding: 20px 16px 28px;
+  }
+
+  .hermod-empty-intro strong {
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .hermod-header {
+    align-items: flex-start;
+  }
+
+  .hermod-subtitle {
+    white-space: normal;
+  }
+
+  .hermod-workspace-bar {
+    gap: 6px;
+    padding: 6px 10px;
+  }
+
+  .hermod-workspace-tools {
+    width: 100%;
+    margin-left: 0;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+
+  .hermod-workspace-tools .hermod-button {
+    flex: none;
+  }
+
+  .hermod-workspace-context {
+    padding: 0 6px;
+  }
+
+  .hermod-lens button {
+    padding-inline: 7px;
+    font-size: 10.5px;
+  }
+
+  .hermod-summary-count {
+    padding-inline: 6px;
+  }
+
+  .hermod-empty-intro {
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hermod-canvas *,
+  .hermod-canvas *::before,
+  .hermod-canvas *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Keep the active outline row legible for both domain and card indentation. */
+.hermod-workspace-outline li[data-kind='domain'] button[data-active],
+.hermod-workspace-outline li[data-kind='card'] button[data-active] {
+  border-color: var(--h-ink);
+  background: var(--h-ink);
+  color: var(--h-bg);
+}
+
+.hermod-workspace-outline li[data-kind='domain'] button[data-active] span,
+.hermod-workspace-outline li[data-kind='card'] button[data-active] span,
+.hermod-workspace-outline li[data-kind='domain'] button[data-active] em,
+.hermod-workspace-outline li[data-kind='card'] button[data-active] em,
+.hermod-workspace-outline li[data-kind='domain'] button[data-active] i,
+.hermod-workspace-outline li[data-kind='card'] button[data-active] i {
+  color: color-mix(in srgb, var(--h-bg) 78%, transparent);
+}
+
+/* Selection constraints read better as a compact 2 × 2 matrix. */
+.hermod-constraint-inputs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.hermod-constraint-inputs input {
+  min-height: 24px;
+  padding: 2px 6px;
+  font-size: 9.5px;
+}
+
+/* Missing selections are warnings, not hard errors. */
+.hermod-bom-missing {
+  color: var(--h-warn);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+/* Keep the scrim quiet; the panel border and shadow already separate it. */
+.hermod-search-backdrop {
+  padding-top: 10vh;
+  background: color-mix(in srgb, CanvasText 28%, transparent);
+  backdrop-filter: blur(1px);
+}
+
+.hermod-search-panel {
+  margin: 0 auto;
+}
+
+/* Inline metric drawers should stay compact when they have no data yet. */
+.hermod-knowledge-panel .hermod-empty {
+  min-height: 56px;
+  place-items: start;
+  padding: 10px 0;
+}
+
+/* ---------- Small-screen corrections ------------------------------------ */
+
+@media (max-width: 980px) {
+  .hermod-workspace-inspector {
+    position: static;
+    inset: auto;
+    width: auto;
+    max-height: 42vh;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .hermod-header {
+    min-height: 48px;
+    padding: 6px 10px;
+  }
+
+  .hermod-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .hermod-title-copy {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .hermod-title strong {
+    overflow: hidden;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hermod-subtitle {
+    display: none;
+  }
+
+  .hermod-header-state {
+    padding: 2px 5px;
+    font-size: 8px;
+  }
+
+  .hermod-lens button {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .hermod-lens button i {
+    display: none;
+  }
+
+  .hermod-lens button[data-active] {
+    background: var(--h-ink);
+    border-bottom-color: var(--h-ink);
+    color: var(--h-bg);
+  }
+
+  .hermod-lens button[data-active] i {
+    display: inline;
+    color: color-mix(in srgb, var(--h-bg) 70%, transparent);
+  }
+
+  .hermod-revision-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hermod-revision-bar .hermod-button {
+    width: 100%;
+  }
+
+  .hermod-graph-minimap {
+    width: 112px;
+    max-height: 88px;
+  }
+
+  .hermod-dock {
+    max-height: 132px;
+  }
+
+  .hermod-workspace-summary {
+    flex-wrap: nowrap;
+  }
+}
+
+.hermod-workspace-bar .hermod-button[data-active] {
+  border-color: var(--h-ink);
+  background: var(--h-ink);
+  color: var(--h-bg);
+}
+
+.hermod-candidates {
+  border: 1px solid var(--h-line);
+  border-left: 2px solid var(--h-accent);
+  border-radius: var(--h-r);
+  background: var(--h-surface);
+}
+
+.hermod-candidate-list li {
+  border-radius: var(--h-r);
+  border-color: var(--h-line);
+  background: var(--h-bg);
+}
+
+.hermod-candidate-search input,
+.hermod-candidate-quantity input {
+  border-radius: var(--h-r);
+  background: var(--h-bg);
+}
+
+.hermod-candidate-head em {
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--h-ok) 12%, transparent);
+  color: var(--h-ok);
+  font-family: var(--h-mono);
+  font-size: 8.5px;
+}

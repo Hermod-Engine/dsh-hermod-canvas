@@ -14,7 +14,9 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 
 *RPC 端点驱动快照与工作区投影；单一选择模型贯穿图、Inspector、图纸抽屉与证据联动。*
 
-## 当前状态（M25-G：检查器内生成固件）
+## 当前状态（M26：精密仪器式工作区 UI）
+
+- 工作区 UI 重构（M26，已完成）：画布在应用页头、侧栏入口与空状态使用 GitHub 组织徽标，并采用由 `Canvas` / `CanvasText` 派生的精密仪器视觉系统，仅保留一种信号橙作为强调色。顶部重构为「品牌 + 画布选择/工具 + 编号六阶段镜头 + 遥测摘要」，导航、Inspector 标签、标题栏式图节点、图纸 Dock、搜索对话框与度量抽屉共享同一套 token。图首次打开为可读的 70%（手机 50%），「适配」仍可显示全图。已在安装态 DSH 的 1440 / 900 / 390 px 与深色模式下验证；真实设计生成原理图（r3）与图纸预览（r4），无控制台错误。
 
 - 生成固件（M25-G，已完成）：设计标签新增「生成固件」，调用 `design.generate` 的 `artifact: "firmware"`，展示工程路径、目标/环境、入口与清单检查结果，并写入 `firmwareBuild` 让现有固件面板运行真实 PlatformIO 构建；设计物化后 workspace 提供 `generate-firmware` 下一动作。客户端测试按原理图 → PCB → STEP → 外壳 → 固件顺序串联。
 - 生成外壳（M25-F，已完成）：设计标签新增「生成外壳」，在 `contract.stepPath` 存在后启用。它调用 `design.generate` 的 `artifact: "enclosure"`，展示外壳路径、壁厚/支撑数、包络适配与字节数；workspace 图新增固定 `enclosure` 产物与 `generate-enclosure` 下一动作。客户端测试串联原理图 → PCB → STEP → 外壳，并断言 `PASS · grid` 的板结果与 `2 mm / 4` 的外壳结果。

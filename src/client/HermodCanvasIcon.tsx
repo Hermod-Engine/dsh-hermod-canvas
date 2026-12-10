@@ -1,24 +1,23 @@
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import markUrl from './assets/hermod-mark.jpg'
 
 /**
  * Sidebar glyph for the Hermod design panel.
- * @param props - the sidebar icon share.
- * @returns a decorative hexagonal mark sized by the sidebar.
+ *
+ * Uses the organization mark rather than a generic outline so the panel is
+ * recognizable at rail width; the image is decorative because the panel label
+ * already names it.
  */
 export function HermodCanvasIcon({ size }: PropsRuntime<'sidebar.panellist'>) {
   return (
-    <svg
+    <img
+      className="hermod-sidebar-mark"
+      src={markUrl}
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinejoin="round"
+      alt=""
       aria-hidden="true"
-    >
-      <path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7L12 2.5Z" />
-      <path d="M8.5 8.5v7M15.5 8.5v7M8.5 12h7" strokeLinecap="round" />
-    </svg>
+      draggable={false}
+    />
   )
 }
