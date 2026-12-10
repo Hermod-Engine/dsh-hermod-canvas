@@ -11,7 +11,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { readFile, writeFile, mkdir, rm } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, rm, readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -29,6 +29,13 @@ if (tsc.status !== 0) process.exit(tsc.status ?? 1)
 
 await rm(join(root, 'lib/client.js'), { force: true })
 await mkdir(join(root, 'lib'), { recursive: true })
+// Finder/duplicate copies like "client 2.js" pass the `files: ["lib"]`
+// whitelist and would otherwise ship stale bundles; remove them every build.
+for (const entry of await readdir(join(root, 'lib'))) {
+  if (/^client .+\.js$/.test(entry)) {
+    await rm(join(root, 'lib', entry), { force: true })
+  }
+}
 
 const bundle = await build({
   entryPoints: [join(root, 'src/client/index.tsx')],

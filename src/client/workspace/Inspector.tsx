@@ -268,7 +268,8 @@ export function Inspector({
   const canDecisions = decisions !== undefined && node.refs.decisionIds.length > 0
   const canFirmware = artifact === 'firmware' && firmware !== undefined
   const canManufacturing = artifact === 'manufacturing' && manufacturing !== undefined
-  const canDesign = design !== undefined && node.kind === 'product'
+  const canDesign =
+    design !== undefined && (node.kind === 'product' || artifact === 'enclosure')
   const canRequirement = requirement !== undefined && node.kind === 'product'
   const canContract = contract !== undefined && node.kind === 'product'
   const hasTabs =
@@ -311,7 +312,10 @@ export function Inspector({
           >
             概览
           </button>
-          {artifact === undefined || artifact === 'firmware' || artifact === 'manufacturing' ? null : (
+          {artifact === undefined ||
+          artifact === 'firmware' ||
+          artifact === 'manufacturing' ||
+          artifact === 'enclosure' ? null : (
             <button
               type="button"
               role="tab"
@@ -440,7 +444,11 @@ export function Inspector({
         <ManufacturingPanel node={node} controller={manufacturing} />
       ) : canDesign && tab === 'design' && design !== undefined ? (
         <DesignPanel controller={design} />
-      ) : artifact !== undefined && artifact !== 'firmware' && artifact !== 'manufacturing' && tab === 'drawing' ? (
+      ) : artifact !== undefined &&
+        artifact !== 'firmware' &&
+        artifact !== 'manufacturing' &&
+        artifact !== 'enclosure' &&
+        tab === 'drawing' ? (
         <DrawingPanel
           node={node}
           artifact={artifact}

@@ -3,6 +3,7 @@ import type {
   CanvasApi,
   CanvasBoardOutcome,
   CanvasDesignOutcome,
+  CanvasEnclosureOutcome,
   CanvasStepOutcome,
   CanvasDrawingPreview,
   CanvasListItem,
@@ -129,6 +130,7 @@ export function GraphWorkspace({
   const [designBusy, setDesignBusy] = useState(false)
   const [designBoardBusy, setDesignBoardBusy] = useState(false)
   const [designStepBusy, setDesignStepBusy] = useState(false)
+  const [designEnclosureBusy, setDesignEnclosureBusy] = useState(false)
   const [designError, setDesignError] = useState<string | undefined>(undefined)
   const [designOutcome, setDesignOutcome] = useState<CanvasDesignOutcome | undefined>(undefined)
   const [designBoardOutcome, setDesignBoardOutcome] = useState<
@@ -136,6 +138,9 @@ export function GraphWorkspace({
   >(undefined)
   const [designStepOutcome, setDesignStepOutcome] = useState<
     CanvasStepOutcome | undefined
+  >(undefined)
+  const [designEnclosureOutcome, setDesignEnclosureOutcome] = useState<
+    CanvasEnclosureOutcome | undefined
   >(undefined)
   const [firmwareBusy, setFirmwareBusy] = useState(false)
   const [firmwareError, setFirmwareError] = useState<string | undefined>(undefined)
@@ -317,6 +322,23 @@ export function GraphWorkspace({
       setDesignError(messageOf(failure))
     } finally {
       setDesignStepBusy(false)
+    }
+  }
+
+  const generateEnclosure = async (): Promise<void> => {
+    if (canvas === undefined) return
+    setDesignEnclosureBusy(true)
+    try {
+      const outcome = await api.generateEnclosure(canvas.id)
+      setDesignEnclosureOutcome(outcome)
+      setDesignSpec(outcome.spec)
+      setDesignError(undefined)
+      setNote(`已生成外壳：${outcome.enclosurePath}`)
+      onCanvas(outcome.snapshot)
+    } catch (failure) {
+      setDesignError(messageOf(failure))
+    } finally {
+      setDesignEnclosureBusy(false)
     }
   }
 
@@ -974,6 +996,12 @@ export function GraphWorkspace({
       }
       return
     }
+    if (command.type === 'generate-enclosure') {
+      selectNode('node:artifact:enclosure')
+      setTabRequest({ tab: 'design', nonce: Date.now() })
+      void generateEnclosure()
+      return
+    }
     if (command.type === 'generate-manufacturing') {
       selectNode('node:artifact:manufacturing')
       void runManufacturing('generate')
@@ -983,6 +1011,9 @@ export function GraphWorkspace({
       selectNode(`node:artifact:${command.artifact}`)
       if (command.artifact === 'manufacturing') {
         void runManufacturing('generate')
+      } else if (command.artifact === 'enclosure') {
+        setTabRequest({ tab: 'design', nonce: Date.now() })
+        void generateEnclosure()
       } else if (command.artifact !== 'firmware') {
         void generateOne(command.artifact, action.expectedRevision)
       }
@@ -1310,17 +1341,23 @@ export function GraphWorkspace({
               busy: designBusy,
               boardBusy: designBoardBusy,
               stepBusy: designStepBusy,
+              enclosureBusy: designEnclosureBusy,
               error: designError,
               outcome: designOutcome,
               boardOutcome: designBoardOutcome,
               stepOutcome: designStepOutcome,
+              enclosureOutcome: designEnclosureOutcome,
               boardAvailable:
                 typeof canvas?.contract.boardPath === 'string' &&
                 canvas.contract.boardPath.trim() !== '',
+              stepAvailable:
+                typeof canvas?.contract.stepPath === 'string' &&
+                canvas.contract.stepPath.trim() !== '',
               onLoadSpec: () => void loadDesignSpec(),
               onGenerate: () => void generateDesign(),
               onGenerateBoard: () => void generateBoard(),
               onGenerateStep: () => void generateStep(),
+              onGenerateEnclosure: () => void generateEnclosure(),
             }}
           />
         </div>

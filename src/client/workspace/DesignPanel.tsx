@@ -1,6 +1,7 @@
 import type {
   CanvasBoardOutcome,
   CanvasDesignOutcome,
+  CanvasEnclosureOutcome,
   CanvasStepOutcome,
   DesignSpecView,
 } from '../api.js'
@@ -11,15 +12,19 @@ export interface DesignController {
   busy: boolean
   boardBusy: boolean
   stepBusy: boolean
+  enclosureBusy: boolean
   error: string | undefined
   outcome: CanvasDesignOutcome | undefined
   boardOutcome: CanvasBoardOutcome | undefined
   stepOutcome: CanvasStepOutcome | undefined
+  enclosureOutcome: CanvasEnclosureOutcome | undefined
   boardAvailable: boolean
+  stepAvailable: boolean
   onLoadSpec: () => void
   onGenerate: () => void
   onGenerateBoard: () => void
   onGenerateStep: () => void
+  onGenerateEnclosure: () => void
 }
 
 function warningCount(details: Record<string, unknown>, check: 'erc' | 'drc'): number | undefined {
@@ -40,12 +45,13 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
   const schematic = controller.outcome
   const board = controller.boardOutcome
   const step = controller.stepOutcome
+  const enclosure = controller.enclosureOutcome
 
   return (
     <div className="hermod-inspector-section hermod-design-panel">
       <p className="hermod-tree-hint">
-        从需求编译确定性设计规格，再由 Thor 生成真实 KiCad 原理图与 PCB，并运行 ERC/DRC。PCB
-        使用脚手架布局与简化布线，规格不完整时不会生成产物。
+        从需求编译确定性设计规格，再由 Thor 生成真实 KiCad 原理图与 PCB、导出 STEP，并由
+        Magni 在机械包络内生成开放顶外壳。布局与走线为确定性脚手架，规格不完整时不会生成产物。
       </p>
       <div className="hermod-inspector-actions">
         <button
@@ -85,6 +91,21 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
           onClick={controller.onGenerateStep}
         >
           {controller.stepBusy ? '正在导出 STEP…' : '生成 STEP'}
+        </button>
+        <button
+          type="button"
+          className="hermod-button"
+          disabled={
+            controller.busy ||
+            controller.boardBusy ||
+            controller.stepBusy ||
+            controller.enclosureBusy ||
+            !controller.stepAvailable
+          }
+          title={controller.stepAvailable ? undefined : '先生成 STEP'}
+          onClick={controller.onGenerateEnclosure}
+        >
+          {controller.enclosureBusy ? '正在生成外壳…' : '生成外壳'}
         </button>
       </div>
       {controller.error === undefined ? null : (
@@ -228,6 +249,56 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
           {board.generation.errors.length === 0 ? null : (
             <ul className="hermod-design-list" data-tone="critical">
               {board.generation.errors.map((error) => (
+                <li key={`${error.code}:${error.message}`}>
+                  <code>{error.code}</code>
+                  <span>{error.message}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {enclosure === undefined ? null : (
+        <section className="hermod-inspector-section">
+          <strong>外壳生成结果</strong>
+          <dl className="hermod-inspector-facts">
+            <div>
+              <dt>状态</dt>
+              <dd>{enclosure.generation.passed ? 'PASS' : 'FAIL'}</dd>
+            </div>
+            <div>
+              <dt>工具</dt>
+              <dd>{enclosure.generation.tool}</dd>
+            </div>
+            <div>
+              <dt>外壳</dt>
+              <dd>{enclosure.enclosurePath}</dd>
+            </div>
+            {typeof enclosure.generation.details.wallThicknessMm === 'number' ? (
+              <div>
+                <dt>壁厚 / 支撑</dt>
+                <dd>
+                  {String(enclosure.generation.details.wallThicknessMm)} mm /{' '}
+                  {String(enclosure.generation.details.supportCount ?? '—')}
+                </dd>
+              </div>
+            ) : null}
+            {typeof enclosure.generation.details.fitsEnvelope === 'boolean' ? (
+              <div>
+                <dt>包络适配</dt>
+                <dd>{enclosure.generation.details.fitsEnvelope ? 'PASS' : 'FAIL'}</dd>
+              </div>
+            ) : null}
+            {typeof enclosure.generation.details.bytes === 'number' ? (
+              <div>
+                <dt>字节</dt>
+                <dd>{enclosure.generation.details.bytes}</dd>
+              </div>
+            ) : null}
+          </dl>
+          {enclosure.generation.errors.length === 0 ? null : (
+            <ul className="hermod-design-list" data-tone="critical">
+              {enclosure.generation.errors.map((error) => (
                 <li key={`${error.code}:${error.message}`}>
                   <code>{error.code}</code>
                   <span>{error.message}</span>

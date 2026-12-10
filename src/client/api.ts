@@ -852,6 +852,14 @@ export interface CanvasStepOutcome {
   stepPath: string
 }
 
+export interface CanvasEnclosureOutcome {
+  snapshot: CanvasSnapshot
+  spec: DesignSpecView
+  generation: CanvasDesignGeneration
+  enclosurePath: string
+  interior: Record<string, unknown>
+}
+
 export type WorkspaceNodeKind = 'product' | 'domain' | 'card' | 'artifact'
 export type DrawingArtifact =
   | 'schematic'
@@ -860,7 +868,11 @@ export type DrawingArtifact =
   | 'mechanical-drawing'
   | 'bom'
 
-export type WorkspaceArtifactKind = DrawingArtifact | 'firmware' | 'manufacturing'
+export type WorkspaceArtifactKind =
+  | DrawingArtifact
+  | 'enclosure'
+  | 'firmware'
+  | 'manufacturing'
 
 export interface FirmwarePin {
   pin: string
@@ -1233,6 +1245,7 @@ export type WorkspaceActionCommand =
   | { type: 'select-card'; cardId: string; tab?: string }
   | { type: 'run-gate'; stage: CanvasStage }
   | { type: 'generate-drawing'; artifact: WorkspaceArtifactKind }
+  | { type: 'generate-enclosure' }
   | { type: 'generate-manufacturing' }
   | { type: 'check-firmware' }
   | { type: 'build-firmware' }
@@ -1312,6 +1325,12 @@ export interface CanvasApi {
     input?: { outputPath?: string; expectedRevision?: number },
     signal?: AbortSignal,
   ): Promise<CanvasStepOutcome>
+  /** Generate a real enclosure shell around the board STEP and reopen Draft. */
+  generateEnclosure(
+    canvasId: string,
+    input?: { outputPath?: string; expectedRevision?: number },
+    signal?: AbortSignal,
+  ): Promise<CanvasEnclosureOutcome>
   diagnostics(canvasId: string, signal?: AbortSignal): Promise<DiagnosticsOutcome>
   /** Read-only knowledge flywheel metrics (Mimir recommendation adoption). */
   knowledgeMetrics(signal?: AbortSignal): Promise<RecommendationStats>
@@ -1702,6 +1721,19 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
         {
           canvasId,
           artifact: 'step',
+          ...(input?.outputPath === undefined ? {} : { outputPath: input.outputPath }),
+          ...(input?.expectedRevision === undefined
+            ? {}
+            : { expectedRevision: input.expectedRevision }),
+        },
+        signal,
+      ),
+    generateEnclosure: (canvasId, input, signal) =>
+      call<CanvasEnclosureOutcome>(
+        'design.generate',
+        {
+          canvasId,
+          artifact: 'enclosure',
           ...(input?.outputPath === undefined ? {} : { outputPath: input.outputPath }),
           ...(input?.expectedRevision === undefined
             ? {}
