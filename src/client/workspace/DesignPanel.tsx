@@ -189,6 +189,35 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
               <dt>PCB</dt>
               <dd>{board.boardPath}</dd>
             </div>
+            {typeof board.generation.details.componentCount === 'number' ? (
+              <div>
+                <dt>元件 / 网络</dt>
+                <dd>
+                  {board.generation.details.componentCount} /{' '}
+                  {String(board.generation.details.netCount ?? '—')}
+                </dd>
+              </div>
+            ) : null}
+            {typeof board.generation.details.trackCount === 'number' ? (
+              <div>
+                <dt>走线 / 过孔</dt>
+                <dd>
+                  {board.generation.details.trackCount} /{' '}
+                  {String(board.generation.details.viaCount ?? '—')}
+                </dd>
+              </div>
+            ) : null}
+            {typeof board.generation.details.fitsEnvelope === 'boolean' ? (
+              <div>
+                <dt>包络适配</dt>
+                <dd>
+                  {board.generation.details.fitsEnvelope ? 'PASS' : 'FAIL'}
+                  {typeof board.generation.details.placement === 'string'
+                    ? ` · ${board.generation.details.placement}`
+                    : ''}
+                </dd>
+              </div>
+            ) : null}
             {warningCount(board.generation.details, 'drc') === undefined ? null : (
               <div>
                 <dt>DRC 警告</dt>

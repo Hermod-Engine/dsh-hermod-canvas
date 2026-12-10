@@ -1217,6 +1217,12 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                     boardPath: '/tmp/hermod-design/cv_1/board.kicad_pcb',
                     componentCount: 6,
                     netCount: 5,
+                    trackCount: 23,
+                    viaCount: 18,
+                    placement: 'grid',
+                    columns: 3,
+                    rows: 2,
+                    fitsEnvelope: true,
                     drc: { passed: true, errors: [], warnings: [{}, {}, {}] },
                   },
                 },
@@ -2708,6 +2714,8 @@ describe('Hermod canvas panel', () => {
       const designPanel = view.container.querySelector('.hermod-design-panel')
       expect(designPanel?.textContent).toContain('thor_generate_board')
       expect(designPanel?.textContent).toContain('/tmp/hermod-design/cv_1/board.kicad_pcb')
+      expect(designPanel?.textContent).toContain('包络适配')
+      expect(designPanel?.textContent).toContain('PASS · grid')
     })
     expect(
       fake.calls.filter((call) => call.endpoint === 'canvas.design.generate').at(-1)?.payload,

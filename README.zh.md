@@ -14,8 +14,9 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 
 *RPC 端点驱动快照与工作区投影；单一选择模型贯穿图、Inspector、图纸抽屉与证据联动。*
 
-## 当前状态（M25-D：检查器内原理图、PCB 与 STEP 生成）
+## 当前状态（M25-E：检查器内包络感知 PCB 生成）
 
+- 包络感知 PCB 布局（M25-E，已完成）：板卡生成读取设计规格的机械包络；板卡结果新增元件/网络、走线/过孔与包络适配（`PASS · grid`）事实。安装态流程在 120 × 80 × 30 mm 包络内生成 4 × 2 网格、板框 70.32 × 58.16 mm，DRC 0 error，机械容纳检查通过。包络过小时显示 `CANVAS_BOARD_ENVELOPE_TOO_SMALL` 且不改变 revision；客户端测试断言板卡结果中的包络事实。
 - STEP 生成（M25-D，已完成）：「设计生成」标签新增「生成 STEP」，在契约携带 `boardPath` 前保持禁用。点击后以 `artifact: "step"` 调用 `canvas.design.generate`，Thor 经 `kicad-cli pcb export step` 导出生成的板；通过后按新 `Draft` revision 重载画布，显示 STEP 路径、工具与字节数。安装包导出 42,634 B STEP，BRep 包围盒 230.54 × 72.16 × 1.52 mm；客户端测试以假 RPC 覆盖禁用/启用状态、step 载荷与结果面板。
 - PCB 生成（M25-C，已完成）：「设计生成」标签在「生成原理图」旁新增「生成 PCB」，以 `artifact: "board"` 调用 `canvas.design.generate`，由 Thor 写出带脚手架布局与简化布线的真实双层 `.kicad_pcb` 并运行 DRC；DRC 通过后按新 `Draft` revision 重载画布，显示板文件路径、工具、元件/网络数与 DRC 警告数。两个生成按钮在运行中互相禁用，失败仅留在面板内，不改变权威 revision。测试中以假 RPC 覆盖，并已在真实 DSH 验证：7 元件 / 5 网络 / 27 条走线 / 22 个过孔，13,456 B，revision 2→3 且保持 `Draft`，真实 DRC 0 error / 0 未连接 / 7 条封装库 warning，无控制台错误。
 - 设计生成（M25-B，已完成）：产品节点 Inspector 新增「设计生成」标签，经 `canvas.design.spec` 读取只读设计规格、列出功能块与必填缺口，并调用 `canvas.design.generate` 由 Thor 物化真实 KiCad 原理图。ERC 通过后按新 `Draft` revision 重载画布，显示原理图路径、工具与警告数；规格不完整时禁用生成，失败仅留在面板内，不改变权威 revision。测试中以假 RPC 覆盖，并已在真实 DSH 验证：以环境监测需求打开画布，规格返回 9 个功能块 / 3 个接口 / 2 条电源轨 / 0 缺口；生成写出 20,490 B 原理图，revision 1→2 且保持 `Draft`，`canvas.schematic` 加载出 7 元件 / 5 网络 / 23 条导线。DSH 重启后画布恢复，无控制台错误。
