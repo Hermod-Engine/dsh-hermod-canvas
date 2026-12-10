@@ -1190,6 +1190,60 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
           if (
             payload !== null &&
             typeof payload === 'object' &&
+            (payload as { artifact?: unknown }).artifact === 'firmware'
+          ) {
+            return {
+              ok: true,
+              value: {
+                snapshot: {
+                  ...canvas,
+                  revision: canvas.revision + 5,
+                  state: 'Draft',
+                  contract: {
+                    ...canvas.contract,
+                    firmwarePath: '/tmp/hermod-design/cv_1/firmware',
+                    firmwareCheck: {
+                      passed: true,
+                      library_version: 'hermod-firmware-check@0.2.0',
+                      errors: [],
+                      evidence: [],
+                      checkedAt: '2026-12-10T05:00:00.000Z',
+                    },
+                  },
+                },
+                spec: DESIGN_SPEC_VIEW,
+                generation: {
+                  executor: 'brokkr',
+                  check: 'firmware',
+                  tool: 'brokkr_generate_firmware',
+                  passed: true,
+                  library_version: 'hermod-brokkr-generate-firmware@0.1.0',
+                  errors: [],
+                  evidence: [{ kind: 'files', detail: '4 files' }],
+                  details: {
+                    outputDir: '/tmp/hermod-design/cv_1/firmware',
+                    environment: 'esp32s3',
+                    target: 'esp32s3',
+                    language: 'c',
+                    entry: 'src/main.c',
+                    bytes: 632,
+                    pinCount: 0,
+                  },
+                },
+                firmwarePath: '/tmp/hermod-design/cv_1/firmware',
+                report: {
+                  passed: true,
+                  library_version: 'hermod-firmware-check@0.2.0',
+                  errors: [],
+                  evidence: [],
+                  checkedAt: '2026-12-10T05:00:00.000Z',
+                },
+              },
+            }
+          }
+          if (
+            payload !== null &&
+            typeof payload === 'object' &&
             (payload as { artifact?: unknown }).artifact === 'enclosure'
           ) {
             return {
@@ -2804,6 +2858,24 @@ describe('Hermod canvas panel', () => {
     expect(
       fake.calls.filter((call) => call.endpoint === 'canvas.design.generate').at(-1)?.payload,
     ).toMatchObject({ canvasId: 'cv_1', artifact: 'enclosure' })
+
+    const firmwareButton = [
+      ...view.container.querySelector('.hermod-design-panel')!.querySelectorAll('button'),
+    ].find((button) => button.textContent === '生成固件')
+    expect(firmwareButton).toBeTruthy()
+    expect((firmwareButton as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(firmwareButton!)
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('已生成固件工程')
+      const designPanel = view.container.querySelector('.hermod-design-panel')
+      expect(designPanel?.textContent).toContain('brokkr_generate_firmware')
+      expect(designPanel?.textContent).toContain('/tmp/hermod-design/cv_1/firmware')
+      expect(designPanel?.textContent).toContain('esp32s3')
+      expect(designPanel?.textContent).toContain('src/main.c')
+    })
+    expect(
+      fake.calls.filter((call) => call.endpoint === 'canvas.design.generate').at(-1)?.payload,
+    ).toMatchObject({ canvasId: 'cv_1', artifact: 'firmware' })
   })
 
   it('generates and re-checks a manufacturing package', async () => {

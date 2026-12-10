@@ -2,6 +2,7 @@ import type {
   CanvasBoardOutcome,
   CanvasDesignOutcome,
   CanvasEnclosureOutcome,
+  CanvasFirmwareGenerateOutcome,
   CanvasStepOutcome,
   DesignSpecView,
 } from '../api.js'
@@ -13,11 +14,13 @@ export interface DesignController {
   boardBusy: boolean
   stepBusy: boolean
   enclosureBusy: boolean
+  firmwareBusy: boolean
   error: string | undefined
   outcome: CanvasDesignOutcome | undefined
   boardOutcome: CanvasBoardOutcome | undefined
   stepOutcome: CanvasStepOutcome | undefined
   enclosureOutcome: CanvasEnclosureOutcome | undefined
+  firmwareOutcome: CanvasFirmwareGenerateOutcome | undefined
   boardAvailable: boolean
   stepAvailable: boolean
   onLoadSpec: () => void
@@ -25,6 +28,7 @@ export interface DesignController {
   onGenerateBoard: () => void
   onGenerateStep: () => void
   onGenerateEnclosure: () => void
+  onGenerateFirmware: () => void
 }
 
 function warningCount(details: Record<string, unknown>, check: 'erc' | 'drc'): number | undefined {
@@ -46,6 +50,7 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
   const board = controller.boardOutcome
   const step = controller.stepOutcome
   const enclosure = controller.enclosureOutcome
+  const firmware = controller.firmwareOutcome
 
   return (
     <div className="hermod-inspector-section hermod-design-panel">
@@ -106,6 +111,18 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
           onClick={controller.onGenerateEnclosure}
         >
           {controller.enclosureBusy ? '正在生成外壳…' : '生成外壳'}
+        </button>
+        <button
+          type="button"
+          className="hermod-button"
+          disabled={
+            controller.busy ||
+            controller.firmwareBusy ||
+            spec?.complete === false
+          }
+          onClick={controller.onGenerateFirmware}
+        >
+          {controller.firmwareBusy ? '正在生成固件…' : '生成固件'}
         </button>
       </div>
       {controller.error === undefined ? null : (
@@ -249,6 +266,54 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
           {board.generation.errors.length === 0 ? null : (
             <ul className="hermod-design-list" data-tone="critical">
               {board.generation.errors.map((error) => (
+                <li key={`${error.code}:${error.message}`}>
+                  <code>{error.code}</code>
+                  <span>{error.message}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {firmware === undefined ? null : (
+        <section className="hermod-inspector-section">
+          <strong>固件生成结果</strong>
+          <dl className="hermod-inspector-facts">
+            <div>
+              <dt>状态</dt>
+              <dd>{firmware.generation.passed ? 'PASS' : 'FAIL'}</dd>
+            </div>
+            <div>
+              <dt>工具</dt>
+              <dd>{firmware.generation.tool}</dd>
+            </div>
+            <div>
+              <dt>工程</dt>
+              <dd>{firmware.firmwarePath}</dd>
+            </div>
+            {typeof firmware.generation.details.target === 'string' ? (
+              <div>
+                <dt>目标 / 环境</dt>
+                <dd>
+                  {firmware.generation.details.target} /{' '}
+                  {String(firmware.generation.details.environment ?? '—')}
+                </dd>
+              </div>
+            ) : null}
+            {typeof firmware.generation.details.entry === 'string' ? (
+              <div>
+                <dt>入口</dt>
+                <dd>{firmware.generation.details.entry}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>清单检查</dt>
+              <dd>{firmware.report.passed ? 'PASS' : 'FAIL'}</dd>
+            </div>
+          </dl>
+          {firmware.generation.errors.length === 0 ? null : (
+            <ul className="hermod-design-list" data-tone="critical">
+              {firmware.generation.errors.map((error) => (
                 <li key={`${error.code}:${error.message}`}>
                   <code>{error.code}</code>
                   <span>{error.message}</span>

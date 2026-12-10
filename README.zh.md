@@ -14,8 +14,9 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 
 *RPC 端点驱动快照与工作区投影；单一选择模型贯穿图、Inspector、图纸抽屉与证据联动。*
 
-## 当前状态（M25-F：检查器内生成外壳）
+## 当前状态（M25-G：检查器内生成固件）
 
+- 生成固件（M25-G，已完成）：设计标签新增「生成固件」，调用 `design.generate` 的 `artifact: "firmware"`，展示工程路径、目标/环境、入口与清单检查结果，并写入 `firmwareBuild` 让现有固件面板运行真实 PlatformIO 构建；设计物化后 workspace 提供 `generate-firmware` 下一动作。客户端测试按原理图 → PCB → STEP → 外壳 → 固件顺序串联。
 - 生成外壳（M25-F，已完成）：设计标签新增「生成外壳」，在 `contract.stepPath` 存在后启用。它调用 `design.generate` 的 `artifact: "enclosure"`，展示外壳路径、壁厚/支撑数、包络适配与字节数；workspace 图新增固定 `enclosure` 产物与 `generate-enclosure` 下一动作。客户端测试串联原理图 → PCB → STEP → 外壳，并断言 `PASS · grid` 的板结果与 `2 mm / 4` 的外壳结果。
 - 包络感知 PCB 布局（M25-E，已完成）：板卡生成读取设计规格的机械包络；板卡结果新增元件/网络、走线/过孔与包络适配（`PASS · grid`）事实。安装态流程在 120 × 80 × 30 mm 包络内生成 4 × 2 网格、板框 70.32 × 58.16 mm，DRC 0 error，机械容纳检查通过。包络过小时显示 `CANVAS_BOARD_ENVELOPE_TOO_SMALL` 且不改变 revision；客户端测试断言板卡结果中的包络事实。
 - STEP 生成（M25-D，已完成）：「设计生成」标签新增「生成 STEP」，在契约携带 `boardPath` 前保持禁用。点击后以 `artifact: "step"` 调用 `canvas.design.generate`，Thor 经 `kicad-cli pcb export step` 导出生成的板；通过后按新 `Draft` revision 重载画布，显示 STEP 路径、工具与字节数。安装包导出 42,634 B STEP，BRep 包围盒 230.54 × 72.16 × 1.52 mm；客户端测试以假 RPC 覆盖禁用/启用状态、step 载荷与结果面板。

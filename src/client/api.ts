@@ -860,6 +860,14 @@ export interface CanvasEnclosureOutcome {
   interior: Record<string, unknown>
 }
 
+export interface CanvasFirmwareGenerateOutcome {
+  snapshot: CanvasSnapshot
+  spec: DesignSpecView
+  generation: CanvasDesignGeneration
+  firmwarePath: string
+  report: FirmwareCheckReport
+}
+
 export type WorkspaceNodeKind = 'product' | 'domain' | 'card' | 'artifact'
 export type DrawingArtifact =
   | 'schematic'
@@ -1246,6 +1254,7 @@ export type WorkspaceActionCommand =
   | { type: 'run-gate'; stage: CanvasStage }
   | { type: 'generate-drawing'; artifact: WorkspaceArtifactKind }
   | { type: 'generate-enclosure' }
+  | { type: 'generate-firmware' }
   | { type: 'generate-manufacturing' }
   | { type: 'check-firmware' }
   | { type: 'build-firmware' }
@@ -1331,6 +1340,12 @@ export interface CanvasApi {
     input?: { outputPath?: string; expectedRevision?: number },
     signal?: AbortSignal,
   ): Promise<CanvasEnclosureOutcome>
+  /** Generate a PlatformIO firmware project from the spec and reopen Draft. */
+  generateFirmware(
+    canvasId: string,
+    input?: { outputPath?: string; expectedRevision?: number },
+    signal?: AbortSignal,
+  ): Promise<CanvasFirmwareGenerateOutcome>
   diagnostics(canvasId: string, signal?: AbortSignal): Promise<DiagnosticsOutcome>
   /** Read-only knowledge flywheel metrics (Mimir recommendation adoption). */
   knowledgeMetrics(signal?: AbortSignal): Promise<RecommendationStats>
@@ -1734,6 +1749,19 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
         {
           canvasId,
           artifact: 'enclosure',
+          ...(input?.outputPath === undefined ? {} : { outputPath: input.outputPath }),
+          ...(input?.expectedRevision === undefined
+            ? {}
+            : { expectedRevision: input.expectedRevision }),
+        },
+        signal,
+      ),
+    generateFirmware: (canvasId, input, signal) =>
+      call<CanvasFirmwareGenerateOutcome>(
+        'design.generate',
+        {
+          canvasId,
+          artifact: 'firmware',
           ...(input?.outputPath === undefined ? {} : { outputPath: input.outputPath }),
           ...(input?.expectedRevision === undefined
             ? {}

@@ -4,6 +4,7 @@ import type {
   CanvasBoardOutcome,
   CanvasDesignOutcome,
   CanvasEnclosureOutcome,
+  CanvasFirmwareGenerateOutcome,
   CanvasStepOutcome,
   CanvasDrawingPreview,
   CanvasListItem,
@@ -131,6 +132,7 @@ export function GraphWorkspace({
   const [designBoardBusy, setDesignBoardBusy] = useState(false)
   const [designStepBusy, setDesignStepBusy] = useState(false)
   const [designEnclosureBusy, setDesignEnclosureBusy] = useState(false)
+  const [designFirmwareBusy, setDesignFirmwareBusy] = useState(false)
   const [designError, setDesignError] = useState<string | undefined>(undefined)
   const [designOutcome, setDesignOutcome] = useState<CanvasDesignOutcome | undefined>(undefined)
   const [designBoardOutcome, setDesignBoardOutcome] = useState<
@@ -141,6 +143,9 @@ export function GraphWorkspace({
   >(undefined)
   const [designEnclosureOutcome, setDesignEnclosureOutcome] = useState<
     CanvasEnclosureOutcome | undefined
+  >(undefined)
+  const [designFirmwareOutcome, setDesignFirmwareOutcome] = useState<
+    CanvasFirmwareGenerateOutcome | undefined
   >(undefined)
   const [firmwareBusy, setFirmwareBusy] = useState(false)
   const [firmwareError, setFirmwareError] = useState<string | undefined>(undefined)
@@ -339,6 +344,23 @@ export function GraphWorkspace({
       setDesignError(messageOf(failure))
     } finally {
       setDesignEnclosureBusy(false)
+    }
+  }
+
+  const generateFirmwareProject = async (): Promise<void> => {
+    if (canvas === undefined) return
+    setDesignFirmwareBusy(true)
+    try {
+      const outcome = await api.generateFirmware(canvas.id)
+      setDesignFirmwareOutcome(outcome)
+      setDesignSpec(outcome.spec)
+      setDesignError(undefined)
+      setNote(`已生成固件工程：${outcome.firmwarePath}`)
+      onCanvas(outcome.snapshot)
+    } catch (failure) {
+      setDesignError(messageOf(failure))
+    } finally {
+      setDesignFirmwareBusy(false)
     }
   }
 
@@ -996,6 +1018,13 @@ export function GraphWorkspace({
       }
       return
     }
+    if (command.type === 'generate-firmware') {
+      const product = projection?.nodes.find((node) => node.kind === 'product')
+      if (product !== undefined) selectNode(product.id)
+      setTabRequest({ tab: 'design', nonce: Date.now() })
+      void generateFirmwareProject()
+      return
+    }
     if (command.type === 'generate-enclosure') {
       selectNode('node:artifact:enclosure')
       setTabRequest({ tab: 'design', nonce: Date.now() })
@@ -1342,11 +1371,13 @@ export function GraphWorkspace({
               boardBusy: designBoardBusy,
               stepBusy: designStepBusy,
               enclosureBusy: designEnclosureBusy,
+              firmwareBusy: designFirmwareBusy,
               error: designError,
               outcome: designOutcome,
               boardOutcome: designBoardOutcome,
               stepOutcome: designStepOutcome,
               enclosureOutcome: designEnclosureOutcome,
+              firmwareOutcome: designFirmwareOutcome,
               boardAvailable:
                 typeof canvas?.contract.boardPath === 'string' &&
                 canvas.contract.boardPath.trim() !== '',
@@ -1358,6 +1389,7 @@ export function GraphWorkspace({
               onGenerateBoard: () => void generateBoard(),
               onGenerateStep: () => void generateStep(),
               onGenerateEnclosure: () => void generateEnclosure(),
+              onGenerateFirmware: () => void generateFirmwareProject(),
             }}
           />
         </div>
