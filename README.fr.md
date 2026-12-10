@@ -14,6 +14,14 @@ Canevas de conception dédié de Hermod (plugin client web DSH). Il transforme �
 
 *Les points RPC alimentent l'instantané et la projection ; un seul modèle de sélection pilote le graphe, l'Inspector, les tiroirs de plans et la liaison des preuves.*
 
+## Interface (M26)
+
+[![Espace de travail Hermod M26](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/workspace.png)](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/workspace.png)
+
+*L'espace de travail « instrument de précision » : la marque ancre l'en-tête, la lentille en six étapes est numérotée, et cartes, artefacts, décisions et risques vivent sur un même graphe d'ingénierie.*
+
+Captures : [sélection et candidats](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/selection.png) · [aperçu de plan](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/drawing.png) · [thème sombre](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/dark.png) · [mise en page téléphone 390 px](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/mobile.png).
+
 ## État actuel (Jalon 26 : interface de poste de précision)
 
 - Refonte de l'interface (M26, terminée) : le canevas utilise la marque de l'organisation GitHub dans l'en-tête applicatif, l'entrée de barre latérale et l'état vide, avec un système visuel d'instrument de précision dérivé de `Canvas` / `CanvasText` et un unique accent orange signal. La coque devient marque + sélecteur de canevas/outils + lentille numérotée en six étapes + bandeau de télémétrie ; le navigateur, les onglets de l'Inspector, les nœuds en cartouche, le dock de plans, la recherche et les tiroirs de métriques partagent les mêmes jetons. Le graphe s'ouvre à 70 % lisible (50 % sur téléphone) tandis que 「适配」 cadre toujours le graphe entier. Vérifié dans DSH installé en 1440 / 900 / 390 px et en thème sombre ; un design réel a généré un schéma (r3) et un aperçu de plan (r4), sans erreur console.

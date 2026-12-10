@@ -14,6 +14,14 @@ Hermod's dedicated design canvas (DSH web client plugin). It turns "proposal →
 
 *RPC endpoints feed the snapshot and workspace projection; one selection model drives the graph, Inspector, drawing drawers and evidence linking.*
 
+## Interface (M26)
+
+[![Hermod M26 workspace](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/workspace.png)](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/workspace.png)
+
+*The precision-instrument workspace: the organization mark anchors the header, the six-stage lens is numbered, and card, artifact, decision and risk all live on one engineering graph.*
+
+Screenshots: [selection and candidates](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/selection.png) · [drawing preview](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/drawing.png) · [dark mode](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/dark.png) · [390 px phone layout](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/mobile.png).
+
 ## Current status (M26: precision-instrument workspace UI)
 
 - Workspace UI refresh (M26, completed): the canvas now uses the GitHub organization mark in the application header, sidebar entry and empty state, plus a precision-instrument visual system derived from `Canvas` / `CanvasText` with one signal-orange accent. The chrome is rebuilt as brand + canvas picker/tools + a numbered six-stage lens + telemetry strip; the navigator, Inspector tabs, title-block graph nodes, drawing dock, search dialog and metric drawers share the same tokens. The graph opens at a readable 70% (50% on phones) while 「适配」 still fits the whole graph. Verified in installed DSH at 1440 / 900 / 390 px and in dark mode; a real design generated a schematic (r3) and drawing preview (r4) with no console errors.

@@ -14,6 +14,14 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 
 *RPC 端点驱动快照与工作区投影；单一选择模型贯穿图、Inspector、图纸抽屉与证据联动。*
 
+## 界面（M26）
+
+[![Hermod M26 工作区](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/workspace.png)](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/workspace.png)
+
+*精密仪器式工作区：组织徽标锚定页头，六阶段镜头带编号，卡片、产物、决策与风险都落在同一张工程图上。*
+
+截图：[选型与候选](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/selection.png) · [图纸预览](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/drawing.png) · [深色模式](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/dark.png) · [390 px 手机布局](https://raw.githubusercontent.com/Hermod-Engine/.github/main/docs/portal/assets/ui/mobile.png)。
+
 ## 当前状态（M26：精密仪器式工作区 UI）
 
 - 工作区 UI 重构（M26，已完成）：画布在应用页头、侧栏入口与空状态使用 GitHub 组织徽标，并采用由 `Canvas` / `CanvasText` 派生的精密仪器视觉系统，仅保留一种信号橙作为强调色。顶部重构为「品牌 + 画布选择/工具 + 编号六阶段镜头 + 遥测摘要」，导航、Inspector 标签、标题栏式图节点、图纸 Dock、搜索对话框与度量抽屉共享同一套 token。图首次打开为可读的 70%（手机 50%），「适配」仍可显示全图。已在安装态 DSH 的 1440 / 900 / 390 px 与深色模式下验证；真实设计生成原理图（r3）与图纸预览（r4），无控制台错误。
