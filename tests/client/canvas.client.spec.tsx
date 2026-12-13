@@ -2931,7 +2931,15 @@ describe('Hermod canvas panel', () => {
       )
     })
 
-    fireEvent.click(view.view.getByText('生成制造包'))
+    const clickWhenEnabled = async (label: string) => {
+      const button = view.view.getByText(label) as HTMLButtonElement
+      await waitFor(() => {
+        expect(button.disabled).toBe(false)
+      })
+      fireEvent.click(button)
+    }
+
+    await clickWhenEnabled('生成制造包')
     await waitFor(() => {
       expect(fake.calls.map((call) => call.endpoint)).toContain(
         'canvas.manufacturing.generate',
@@ -2944,7 +2952,7 @@ describe('Hermod canvas panel', () => {
       expect(view.container.textContent).toContain('制造包就绪')
     })
 
-    fireEvent.click(view.view.getByText('重新检查'))
+    await clickWhenEnabled('重新检查')
     await waitFor(() => {
       expect(
         fake.calls.filter((call) => call.endpoint === 'canvas.manufacturing.check'),
@@ -2958,7 +2966,7 @@ describe('Hermod canvas panel', () => {
     })
     expect(view.container.querySelector('.hermod-manufacturing-dfm')?.textContent).toContain('64%')
 
-    fireEvent.click(view.view.getByText('生成交付清单'))
+    await clickWhenEnabled('生成交付清单')
     await waitFor(() => {
       expect(fake.calls.map((call) => call.endpoint)).toContain(
         'canvas.manufacturing.handoff',
@@ -2975,7 +2983,7 @@ describe('Hermod canvas panel', () => {
     expect(boardHouse?.textContent).toContain('不联网')
     const quantity = boardHouse?.querySelector('input[type="number"]') as HTMLInputElement
     fireEvent.change(quantity, { target: { value: '100' } })
-    fireEvent.click(view.view.getByText('模拟报价'))
+    await clickWhenEnabled('模拟报价')
     await waitFor(() => {
       expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.manufacturing.quote')
     })
@@ -2986,7 +2994,7 @@ describe('Hermod canvas panel', () => {
       expect(view.container.textContent).toContain('报价（模拟）')
     })
 
-    fireEvent.click(view.view.getByText('模拟下单'))
+    await clickWhenEnabled('模拟下单')
     await waitFor(() => {
       expect(fake.calls.map((call) => call.endpoint)).toContain('canvas.manufacturing.order')
     })
