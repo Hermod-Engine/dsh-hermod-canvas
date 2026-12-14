@@ -1339,9 +1339,16 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                     trackCount: 23,
                     viaCount: 18,
                     placement: 'grid',
-                    columns: 3,
+                    columns: 4,
                     rows: 2,
                     fitsEnvelope: true,
+                    routingMetrics: {
+                      hpwlMm: 220.16,
+                      riserLengthMm: 424.9,
+                      busLengthMm: 172.16,
+                      totalTrackLengthMm: 597.06,
+                    },
+                    laneOrder: ['+3V3', 'GND', 'VIN', 'SCL', 'SDA'],
                     drc: { passed: true, errors: [], warnings: [{}, {}, {}] },
                   },
                 },
@@ -2913,6 +2920,8 @@ describe('Hermod canvas panel', () => {
       expect(designPanel?.textContent).toContain('/tmp/hermod-design/cv_1/board.kicad_pcb')
       expect(designPanel?.textContent).toContain('包络适配')
       expect(designPanel?.textContent).toContain('PASS · grid')
+      expect(designPanel?.textContent).toContain('HPWL 220.16 mm')
+      expect(designPanel?.textContent).toContain('通道 +3V3 → GND → VIN → SCL → SDA')
     })
     expect(
       fake.calls.filter((call) => call.endpoint === 'canvas.design.generate').at(-1)?.payload,

@@ -256,6 +256,30 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                 </dd>
               </div>
             ) : null}
+            {(() => {
+              const metrics = board.generation.details.routingMetrics
+              if (metrics === null || typeof metrics !== 'object' || Array.isArray(metrics)) {
+                return null
+              }
+              const hpwl = (metrics as { hpwlMm?: unknown }).hpwlMm
+              const total = (metrics as { totalTrackLengthMm?: unknown }).totalTrackLengthMm
+              if (typeof hpwl !== 'number' || typeof total !== 'number') {
+                return null
+              }
+              const laneOrder = board.generation.details.laneOrder
+              return (
+                <div>
+                  <dt>布局布线</dt>
+                  <dd>
+                    HPWL {hpwl} mm · 走线 {total} mm
+                    {Array.isArray(laneOrder) &&
+                    laneOrder.every((entry) => typeof entry === 'string')
+                      ? ` · 通道 ${laneOrder.join(' → ')}`
+                      : ''}
+                  </dd>
+                </div>
+              )
+            })()}
             {warningCount(board.generation.details, 'drc') === undefined ? null : (
               <div>
                 <dt>DRC 警告</dt>
