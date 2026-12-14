@@ -41,3 +41,23 @@ if (typeof window !== 'undefined') {
     writable: true,
   })
 }
+
+// Panel tests drive the canvas through a fake Connection RPC. The SSE stream
+// (`hermod/events`) uses global fetch, so answer 404 by default; the panel then
+// exercises its `canvas.watch` long-poll fallback unless a test installs its
+// own fetch stub.
+const originalFetch = (globalThis as { fetch?: typeof fetch }).fetch?.bind(globalThis)
+const eventsStub: typeof fetch = (input, init) => {
+  const url =
+    typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  if (url.includes('hermod/events')) {
+    return Promise.resolve({ status: 404 } as unknown as Response)
+  }
+  if (originalFetch !== undefined) return originalFetch(input, init)
+  return Promise.reject(new Error(`unexpected fetch in tests: ${url}`))
+}
+Object.defineProperty(globalThis, 'fetch', {
+  value: eventsStub,
+  configurable: true,
+  writable: true,
+})

@@ -1351,6 +1351,18 @@ export interface CanvasApi {
   knowledgeMetrics(signal?: AbortSignal): Promise<RecommendationStats>
   /** Long-poll until the canvas revision changes or the timeout elapses. */
   watch(canvasId: string, since: number, signal?: AbortSignal): Promise<CanvasWatchResult>
+  /**
+   * Subscribe to the server-sent revision stream (`GET hermod/events`).
+   * Invokes `onRevision` for each pushed revision; resolves `'ended'` when the
+   * server closes the stream and `'unsupported'` when the server has no stream
+   * endpoint (older Heimdall), so callers can fall back to `watch`.
+   */
+  watchEvents(
+    canvasId: string,
+    since: number,
+    onRevision: (result: CanvasWatchResult) => void,
+    signal?: AbortSignal,
+  ): Promise<'ended' | 'unsupported'>
   open(
     input: {
       canvasId?: string
@@ -1676,6 +1688,110 @@ export class CanvasRpcError extends Error {
 }
 
 const CHANNEL = '/hermod'
+const EVENTS_PATH = 'hermod/events'
+
+function parseWatchResult(value: unknown): CanvasWatchResult | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const record = value as Record<string, unknown>
+  if (
+    typeof record.canvasId !== 'string' ||
+    typeof record.revision !== 'number' ||
+    !Number.isFinite(record.revision) ||
+    typeof record.changed !== 'boolean' ||
+    typeof record.updatedAt !== 'string' ||
+    !['Draft', 'Proposed', 'Accepted', 'Rejected'].includes(String(record.state)) ||
+    ![
+      'proposal',
+      'sourcing',
+      'electrical',
+      'mechanical',
+      'cross_domain',
+      'debug',
+    ].includes(String(record.stage))
+  ) {
+    return undefined
+  }
+  return {
+    canvasId: record.canvasId,
+    revision: record.revision,
+    changed: record.changed,
+    state: record.state as CanvasLifecycle,
+    stage: record.stage as CanvasStage,
+    updatedAt: record.updatedAt,
+  }
+}
+
+/**
+ * Consume an SSE revision stream from `fetch`. Non-stream responses (404/405/
+ * 415/501 or a non-SSE media type) report `'unsupported'` rather than failing,
+ * which is how the client detects an older Heimdall without the endpoint.
+ */
+async function consumeCanvasEvents(
+  doFetch: typeof fetch,
+  canvasId: string,
+  since: number,
+  onRevision: (result: CanvasWatchResult) => void,
+  signal?: AbortSignal,
+): Promise<'ended' | 'unsupported'> {
+  const query = new URLSearchParams({ canvasId, since: String(since) })
+  const response = await doFetch(`${EVENTS_PATH}?${query.toString()}`, {
+    method: 'GET',
+    headers: { accept: 'text/event-stream' },
+    cache: 'no-store',
+    credentials: 'same-origin',
+    ...(signal === undefined ? {} : { signal }),
+  })
+  if ([404, 405, 415, 501].includes(response.status)) {
+    await response.body?.cancel().catch(() => undefined)
+    return 'unsupported'
+  }
+  if (!response.ok) {
+    throw new CanvasRpcError(
+      'CANVAS_EVENTS_UNAVAILABLE',
+      `canvas event stream failed: HTTP ${response.status}`,
+    )
+  }
+  const mediaType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
+  if (mediaType !== 'text/event-stream' || response.body === null) {
+    await response.body?.cancel().catch(() => undefined)
+    return 'unsupported'
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+      for (;;) {
+        const boundary = buffer.indexOf('\n\n')
+        if (boundary < 0) break
+        const block = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
+        let event = 'message'
+        const data: string[] = []
+        for (const line of block.split('\n')) {
+          if (line === '' || line.startsWith(':')) continue
+          if (line.startsWith('event:')) event = line.slice(6).trim()
+          else if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
+        }
+        if (event !== 'revision' || data.length === 0) continue
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(data.join('\n'))
+        } catch {
+          continue
+        }
+        const result = parseWatchResult(parsed)
+        if (result !== undefined) onRevision(result)
+      }
+    }
+    return 'ended'
+  } finally {
+    reader.releaseLock()
+  }
+}
 
 /**
  * Build the panel's API over an authenticated Connection RPC channel.
@@ -1772,6 +1888,14 @@ export function createCanvasApi(rpc: ClientConnectionRpc): CanvasApi {
     diagnostics: (canvasId, signal) => call('diagnostics', { canvasId }, signal),
     knowledgeMetrics: (signal) => call('knowledge.metrics', {}, signal),
     watch: (canvasId, since, signal) => call('watch', { canvasId, since }, signal),
+    watchEvents: (canvasId, since, onRevision, signal) =>
+      consumeCanvasEvents(
+        (input, init) => globalThis.fetch(input, init),
+        canvasId,
+        since,
+        onRevision,
+        signal,
+      ),
     open: (input, signal) => call('open', input, signal),
     proposeTree: (canvasId, proposal, expectedRevision, signal) =>
       call(

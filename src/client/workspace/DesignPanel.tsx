@@ -348,6 +348,28 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                 </dd>
               </div>
             ) : null}
+            {Array.isArray(enclosure.generation.details.openings) ? (
+              <div>
+                <dt>连接器开孔</dt>
+                <dd>
+                  {enclosure.generation.details.openings.length === 0
+                    ? '0'
+                    : (
+                        enclosure.generation.details.openings as {
+                          id?: string
+                          edge?: string
+                          widthMm?: number
+                          heightMm?: number
+                        }[]
+                      )
+                        .map(
+                          (opening) =>
+                            `${opening.id ?? '?'} · ${opening.edge ?? '?'} ${opening.widthMm ?? '—'}×${opening.heightMm ?? '—'} mm`,
+                        )
+                        .join(' / ')}
+                </dd>
+              </div>
+            ) : null}
             {typeof enclosure.generation.details.fitsEnvelope === 'boolean' ? (
               <div>
                 <dt>包络适配</dt>

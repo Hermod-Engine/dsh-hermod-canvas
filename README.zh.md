@@ -29,7 +29,7 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 - 工作区 UI 重构（M26，已完成）：画布在应用页头、侧栏入口与空状态使用 GitHub 组织徽标，并采用由 `Canvas` / `CanvasText` 派生的精密仪器视觉系统，仅保留一种信号橙作为强调色。顶部重构为「品牌 + 画布选择/工具 + 编号六阶段镜头 + 遥测摘要」，导航、Inspector 标签、标题栏式图节点、图纸 Dock、搜索对话框与度量抽屉共享同一套 token。图首次打开为可读的 70%（手机 50%），「适配」仍可显示全图。已在安装态 DSH 的 1440 / 900 / 390 px 与深色模式下验证；真实设计生成原理图（r3）与图纸预览（r4），无控制台错误。
 
 - 生成固件（M25-G，已完成）：设计标签新增「生成固件」，调用 `design.generate` 的 `artifact: "firmware"`，展示工程路径、目标/环境、入口与清单检查结果，并写入 `firmwareBuild` 让现有固件面板运行真实 PlatformIO 构建；设计物化后 workspace 提供 `generate-firmware` 下一动作。客户端测试按原理图 → PCB → STEP → 外壳 → 固件顺序串联。
-- 生成外壳（M25-F，已完成）：设计标签新增「生成外壳」，在 `contract.stepPath` 存在后启用。它调用 `design.generate` 的 `artifact: "enclosure"`，展示外壳路径、壁厚/支撑数、包络适配与字节数；workspace 图新增固定 `enclosure` 产物与 `generate-enclosure` 下一动作。客户端测试串联原理图 → PCB → STEP → 外壳，并断言 `PASS · grid` 的板结果与 `2 mm / 4` 的外壳结果。
+- 生成外壳（M25-F，已完成）：设计标签新增「生成外壳」，在 `contract.stepPath` 存在后启用。它调用 `design.generate` 的 `artifact: "enclosure"`，展示外壳路径、壁厚/支撑数、包络适配、连接器开孔（「连接器开孔 J1 · front 12×4 mm」）与字节数；workspace 图新增固定 `enclosure` 产物与 `generate-enclosure` 下一动作。客户端测试串联原理图 → PCB → STEP → 外壳，并断言 `PASS · grid` 的板结果与 `2 mm / 4` 的外壳结果。
 - 包络感知 PCB 布局（M25-E，已完成）：板卡生成读取设计规格的机械包络；板卡结果新增元件/网络、走线/过孔与包络适配（`PASS · grid`）事实。安装态流程在 120 × 80 × 30 mm 包络内生成 4 × 2 网格、板框 70.32 × 58.16 mm，DRC 0 error，机械容纳检查通过。包络过小时显示 `CANVAS_BOARD_ENVELOPE_TOO_SMALL` 且不改变 revision；客户端测试断言板卡结果中的包络事实。
 - STEP 生成（M25-D，已完成）：「设计生成」标签新增「生成 STEP」，在契约携带 `boardPath` 前保持禁用。点击后以 `artifact: "step"` 调用 `canvas.design.generate`，Thor 经 `kicad-cli pcb export step` 导出生成的板；通过后按新 `Draft` revision 重载画布，显示 STEP 路径、工具与字节数。安装包导出 42,634 B STEP，BRep 包围盒 230.54 × 72.16 × 1.52 mm；客户端测试以假 RPC 覆盖禁用/启用状态、step 载荷与结果面板。
 - PCB 生成（M25-C，已完成）：「设计生成」标签在「生成原理图」旁新增「生成 PCB」，以 `artifact: "board"` 调用 `canvas.design.generate`，由 Thor 写出带脚手架布局与简化布线的真实双层 `.kicad_pcb` 并运行 DRC；DRC 通过后按新 `Draft` revision 重载画布，显示板文件路径、工具、元件/网络数与 DRC 警告数。两个生成按钮在运行中互相禁用，失败仅留在面板内，不改变权威 revision。测试中以假 RPC 覆盖，并已在真实 DSH 验证：7 元件 / 5 网络 / 27 条走线 / 22 个过孔，13,456 B，revision 2→3 且保持 `Draft`，真实 DRC 0 error / 0 未连接 / 7 条封装库 warning，无控制台错误。
@@ -37,8 +37,8 @@ Hermod 的专属设计画布（DSH Web 客户端插件）。它把「提案 → 
 
 已实现：
 
-- 实时变更推送（M23-E，已完成）：画布通过只读长轮询 `canvas.watch`（`since` 为本地 revision）等待变更，服务端在本地写入或检测到外部 revision 后立即返回；客户端拉取 `canvas.get`、刷新 workspace 与画布列表并提示「检测到其他会话更新，已同步到 rN」。断线时 2 秒重试，请求失败保留本地快照；卸载时中止长轮询。真实 DSH 验证：另一会话 `revise` 到 r7 后 111 ms 内页面更新并显示提示，替换原 5 秒轮询，无控制台错误。
-- 多客户端同步（M23-B，已完成）：在 M23-E 之前以 5 秒轮询实现，现由 `canvas.watch` 长轮询取代。
+- 实时变更推送（M23-E / M30，已完成）：画布订阅 SSE 流 `GET hermod/events?canvasId=<id>&since=<revision>`（`api.watchEvents`）；服务端在本地写入或检测到外部 revision 后推送 `revision` 事件；客户端拉取 `canvas.get`、刷新 workspace 与画布列表并提示「检测到其他会话更新，已同步到 rN」。当流端点返回 404/405/415/501（旧版 Heimdall）时回退到只读 `canvas.watch` 长轮询（`since` 为本地 revision）。断线时 2 秒重试，请求失败保留本地快照；卸载时中止流。真实 DSH 验证：页面只建立 1 条 `GET /hermod/events`、`canvas.watch` 调用 0 次，另一会话 `revise` r19→r20 后 29 ms 内页面更新并显示提示，无控制台错误。
+- 多客户端同步（M23-B，已完成）：在 M23-E 之前以 5 秒轮询实现，随后由 `canvas.watch` 长轮询取代，现由 SSE 流（带长轮询回退）取代。
 
 - 知识飞轮（M21-F，已完成）：顶部工作区栏新增「知识飞轮」按钮，打开只读面板，调用 `canvas.knowledge.metrics`（Heimdall → Mimir `recommendationStats`）展示推荐采纳率、采纳/偏离数、过期与分歧目标、按 S/A 分档统计、按目标（stage/field/code）统计与最近偏离列表；面板明确标注「只读，不参与推荐」，数据来自 Kvasir B 级留痕。Mimir 缺失时显示结构化错误。真实 DSH 验证：安装态打开面板显示 `100%` 采纳率、S 档 `1/1`、`sourcing · components` 目标；刷新重新拉取、收起隐藏面板，调用前后画布 revision 不变，无控制台错误。
 - 固件构建（M22-B，已完成）：固件面板在清单/引脚检查之外新增「构建环境」输入（预填契约 `firmwareBuild.environment`）、`clean` 复选框与「运行固件构建」按钮，调用 `canvas.firmware.build`（可带内联构建配置与 `expectedRevision`）。构建结果显示 `BUILD PASS`/`BUILD FAIL`、完成时间、`library_version`、PlatformIO 产物（名称/字节/路径）、错误码与证据；构建配置与结果由 Heimdall 在一次 CAS 中写入契约 `firmwareBuild`/`firmwareBuildResult`。工作区固件产物按检查与构建结果派生 `ready`/`failed`，下一动作可直达「运行固件构建」。真实 DSH 验证：`/tmp/brokkr-native` 构建 `native` 环境通过（`program` 33,432 B），debug 门禁 `brokkr` 证据 `passed`；改为未声明的 `missing-env` 后返回 `ENVIRONMENT_NOT_FOUND`、门禁阻断并生成 Critical 热点，UI 显示 BUILD PASS/FAIL 与产物，无控制台错误。
@@ -124,7 +124,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM 与模拟报价（连续刷新携带最新 revision）、制造包生成与重新检查、DFM 展示与交付清单、模拟板厂报价与下单、选型绑定、选型复核、批量复核、撤销切换、批量撤销、跨画布对比与回放、知识飞轮度量、固件构建、长轮询同步、图纸生成、原理图/PCB/STEP 生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁（共 43 个测试）。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
+`pnpm test` 同时运行 manifest 校验与客户端组件测试：后者使用官方 `@deepseek-ai/dsh-client-test-runtime` 的 `SlotTestRuntime`，在 jsdom 中按真实 `apply` 路径挂载 `HermodCanvas`，并用假 RPC 断言工程图渲染、决策问答（含 `fieldValue`）、证据定位、调试、BOM 与模拟报价（连续刷新携带最新 revision）、制造包生成与重新检查、DFM 展示与交付清单、模拟板厂报价与下单、选型绑定、选型复核、批量复核、撤销切换、批量撤销、跨画布对比与回放、知识飞轮度量、固件构建、SSE 同步（含长轮询回退）、图纸生成、原理图/PCB/STEP 生成、卡片拖拽改父级与端口连线、状态迁移和契约门禁（共 44 个测试）。`vitest.config.ts` 把所有 `@deepseek-ai/*/client` 入口 alias 到对应源码模块（发布包的 `/client` 是 DSH 模块加载器制品），并将测试运行器只用作快照种子的 conversation/chat 入口替换为本地桩。
 
 ## 本地挂载
 

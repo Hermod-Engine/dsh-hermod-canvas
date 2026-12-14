@@ -37,6 +37,7 @@ export function HermodCanvas(
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
   const [note, setNote] = useState<string | undefined>(undefined)
+  const canvasRevisionRef = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -54,6 +55,7 @@ export function HermodCanvas(
           target === undefined ? undefined : await api.get(target.id, controller.signal)
         if (controller.signal.aborted) return
         setCanvases(list)
+        canvasRevisionRef.current = loaded?.revision
         setCanvas(loaded)
         setError(undefined)
       } catch (failure: unknown) {
@@ -89,13 +91,14 @@ export function HermodCanvas(
     }
   }, [api, canvas?.id, canvas?.revision])
 
-  // Single-identity collaboration: long-poll the shared store and adopt
-  // revisions committed by another browser session. Best-effort; offline keeps
-  // local state and retries after a short delay.
-  const canvasRevisionRef = useRef<number | undefined>(undefined)
   useEffect(() => {
     canvasRevisionRef.current = canvas?.revision
   }, [canvas?.revision])
+
+  // Single-identity collaboration: subscribe to server-pushed revisions over
+  // SSE and adopt writes committed by another browser session. Servers without
+  // the stream endpoint fall back to the `canvas.watch` long poll. Best-effort;
+  // offline keeps local state and retries after a short delay.
   useEffect(() => {
     if (canvas === undefined) return
     const canvasId = canvas.id
@@ -103,7 +106,29 @@ export function HermodCanvas(
     let cancelled = false
     const sleep = (ms: number): Promise<void> =>
       new Promise((resolve) => setTimeout(resolve, ms))
-    const loop = async (): Promise<void> => {
+    const refreshList = async (): Promise<void> => {
+      try {
+        const list = await api.list(controller.signal)
+        if (!cancelled) setCanvases(list)
+      } catch {
+        // The switcher list is refreshed opportunistically; keep watching.
+      }
+    }
+    const adopt = async (revision: number): Promise<void> => {
+      const current = canvasRevisionRef.current
+      if (current !== undefined && revision <= current) return
+      const latest = await api.get(canvasId, controller.signal)
+      if (cancelled) return
+      if (canvasRevisionRef.current !== undefined && latest.revision <= canvasRevisionRef.current) {
+        return
+      }
+      canvasRevisionRef.current = latest.revision
+      setCanvas(latest)
+      setError(undefined)
+      setNote(`检测到其他会话更新，已同步到 r${latest.revision}。`)
+      await refreshList()
+    }
+    const pollLoop = async (): Promise<void> => {
       while (!cancelled) {
         const since = canvasRevisionRef.current
         if (since === undefined) return
@@ -111,24 +136,9 @@ export function HermodCanvas(
           const result = await api.watch(canvasId, since, controller.signal)
           if (cancelled) return
           if (result.changed && result.revision !== canvasRevisionRef.current) {
-            const latest = await api.get(canvasId, controller.signal)
-            if (cancelled) return
-            setCanvas(latest)
-            setError(undefined)
-            setNote(`检测到其他会话更新，已同步到 r${latest.revision}。`)
-            try {
-              const list = await api.list(controller.signal)
-              if (!cancelled) setCanvases(list)
-            } catch {
-              // The switcher list is refreshed on the next watch cycle.
-            }
+            await adopt(result.revision)
           } else if (!result.changed) {
-            try {
-              const list = await api.list(controller.signal)
-              if (!cancelled) setCanvases(list)
-            } catch {
-              // Keep watching; list refresh is cosmetic.
-            }
+            await refreshList()
             await sleep(250)
           }
         } catch {
@@ -137,7 +147,36 @@ export function HermodCanvas(
         }
       }
     }
-    void loop()
+    const streamLoop = async (): Promise<void> => {
+      while (!cancelled) {
+        const since = canvasRevisionRef.current
+        if (since === undefined) return
+        let pending: Promise<void> = Promise.resolve()
+        try {
+          const outcome = await api.watchEvents(
+            canvasId,
+            since,
+            (result) => {
+              pending = pending
+                .then(() => adopt(result.revision))
+                .catch(() => undefined)
+            },
+            controller.signal,
+          )
+          await pending
+          if (cancelled) return
+          if (outcome === 'unsupported') {
+            await pollLoop()
+            return
+          }
+          await refreshList()
+        } catch {
+          if (cancelled || controller.signal.aborted) return
+        }
+        await sleep(2000)
+      }
+    }
+    void streamLoop()
     return () => {
       cancelled = true
       controller.abort()
@@ -177,6 +216,7 @@ export function HermodCanvas(
   }, [api, canvas, upgradesByCase])
 
   const applyCanvas = (next: CanvasSnapshot): void => {
+    canvasRevisionRef.current = next.revision
     setCanvas(next)
     setError(undefined)
   }

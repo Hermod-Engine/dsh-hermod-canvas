@@ -1279,6 +1279,21 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                     wallThicknessMm: 2,
                     clearanceMm: 4,
                     supportCount: 4,
+                    openingCount: 1,
+                    openings: [
+                      {
+                        id: 'J1',
+                        kind: 'power-input',
+                        edge: 'front',
+                        positionMm: -16.65,
+                        widthMm: 12,
+                        heightMm: 4,
+                        zMinMm: 1.52,
+                        zMaxMm: 5.52,
+                        min: [-22.65, -35.08, 1.52],
+                        max: [-10.65, -33.08, 5.52],
+                      },
+                    ],
                     fitsEnvelope: true,
                     bytes: 45592,
                   },
@@ -2230,6 +2245,80 @@ describe('Hermod canvas panel', () => {
     })
   })
 
+  it('adopts revisions pushed over the SSE stream without long polling', async () => {
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        streamController = controller
+      },
+    })
+    const encoder = new TextEncoder()
+    const fetchCalls: string[] = []
+    const previousFetch = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      fetchCalls.push(url)
+      return {
+        status: 200,
+        ok: true,
+        headers: {
+          get: (name: string) =>
+            name.toLowerCase() === 'content-type'
+              ? 'text/event-stream; charset=utf-8'
+              : null,
+        },
+        body: stream,
+      } as unknown as Response
+    }) as typeof fetch
+    try {
+      const { view, fake } = await mountPanel(snapshot())
+      await waitFor(() => {
+        expect(view.container.querySelectorAll('.hermod-graph-node').length).toBe(5)
+      })
+      await waitFor(() => {
+        expect(fetchCalls.some((url) => url.includes('hermod/events'))).toBe(true)
+      })
+      expect(fetchCalls.find((url) => url.includes('hermod/events'))).toContain(
+        'canvasId=cv_1&since=3',
+      )
+      const original = fake.rpc.call.bind(fake.rpc)
+      fake.rpc.call = (async (
+        channel: string,
+        endpoint: string,
+        payload: unknown,
+        signal?: AbortSignal,
+      ) => {
+        const result = await original(channel, endpoint, payload, signal)
+        if (endpoint === 'canvas.get' && result.ok) {
+          return { ok: true, value: { ...(result.value as object), revision: 4 } }
+        }
+        return result
+      }) as typeof fake.rpc.call
+      streamController?.enqueue(
+        encoder.encode(
+          `: hermod events\n\nevent: revision\ndata: ${JSON.stringify({
+            canvasId: 'cv_1',
+            revision: 4,
+            changed: true,
+            state: 'Draft',
+            stage: 'sourcing',
+            updatedAt: NOW,
+          })}\n\n`,
+        ),
+      )
+      await waitFor(() => {
+        expect(view.container.querySelector('.hermod-note')?.textContent).toContain(
+          '已同步到 r4',
+        )
+      })
+      expect(fake.calls.map((call) => call.endpoint)).not.toContain('canvas.watch')
+      streamController?.close()
+    } finally {
+      globalThis.fetch = previousFetch
+    }
+  })
+
   it('previews and replays a selection from another canvas', async () => {
     const { view, fake } = await mountPanel(snapshot())
     await waitFor(() => {
@@ -2857,6 +2946,7 @@ describe('Hermod canvas panel', () => {
       expect(designPanel?.textContent).toContain('magni_generate_enclosure')
       expect(designPanel?.textContent).toContain('/tmp/hermod-design/cv_1/enclosure.step')
       expect(designPanel?.textContent).toContain('2 mm / 4')
+      expect(designPanel?.textContent).toContain('J1 · front 12×4 mm')
       expect(designPanel?.textContent).toContain('45592')
     })
     expect(
