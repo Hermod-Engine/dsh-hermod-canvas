@@ -20,11 +20,15 @@ const root = dirname(fileURLToPath(new URL('.', import.meta.url)))
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 const css = await readFile(join(root, 'src/client/styles.css'), 'utf8')
 
-const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
-const tsc = spawnSync(pnpm, ['exec', 'tsc', '-p', 'tsconfig.build.json'], {
+const tscBin = join(root, 'node_modules', 'typescript', 'bin', 'tsc')
+const tsc = spawnSync(process.execPath, [tscBin, '-p', 'tsconfig.build.json'], {
   cwd: root,
   stdio: 'inherit',
 })
+if (tsc.error !== undefined) {
+  console.error(`hermod-canvas: failed to run tsc: ${tsc.error.message}`)
+  process.exit(1)
+}
 if (tsc.status !== 0) process.exit(tsc.status ?? 1)
 
 await rm(join(root, 'lib/client.js'), { force: true })
