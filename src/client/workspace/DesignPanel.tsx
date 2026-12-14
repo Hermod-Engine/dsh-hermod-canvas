@@ -149,6 +149,16 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
               <dt>状态</dt>
               <dd>{spec.complete ? '可生成' : `${spec.gaps.filter((gap) => gap.required).length} 个必填缺口`}</dd>
             </div>
+            {spec.firmware === undefined ? null : (
+              <div>
+                <dt>固件</dt>
+                <dd>
+                  {spec.firmware.target} · {spec.firmware.language} ·{' '}
+                  {(spec.firmware.pins ?? []).length} 引脚
+                  {spec.firmware.mcuRef ? ` · ${spec.firmware.mcuRef}` : ''}
+                </dd>
+              </div>
+            )}
           </dl>
           <strong>功能块</strong>
           <ul className="hermod-design-list">
@@ -330,10 +340,33 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                 <dd>{firmware.generation.details.entry}</dd>
               </div>
             ) : null}
+            {typeof firmware.generation.details.template === 'string' ? (
+              <div>
+                <dt>模板 / 头文件</dt>
+                <dd>
+                  {firmware.generation.details.template}
+                  {typeof firmware.generation.details.header === 'string'
+                    ? ` · ${firmware.generation.details.header}`
+                    : ''}
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt>清单检查</dt>
               <dd>{firmware.report.passed ? 'PASS' : 'FAIL'}</dd>
             </div>
+            {firmware.report.pinCheck === undefined ? null : (
+              <div>
+                <dt>引脚校验</dt>
+                <dd>
+                  {firmware.report.pinCheck.mcuRef}: {firmware.report.pinCheck.matched}/
+                  {firmware.report.pinCheck.declared} 匹配
+                  {firmware.report.pinCheck.mismatched + firmware.report.pinCheck.missing > 0
+                    ? ` · ${firmware.report.pinCheck.mismatched + firmware.report.pinCheck.missing} 个问题`
+                    : ''}
+                </dd>
+              </div>
+            )}
           </dl>
           {firmware.generation.errors.length === 0 ? null : (
             <ul className="hermod-design-list" data-tone="critical">

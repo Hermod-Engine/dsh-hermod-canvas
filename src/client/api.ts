@@ -814,6 +814,15 @@ export interface DesignSpecView {
   summary: { blocks: number; interfaces: number; rails: number; gaps: number; complete: boolean }
   blocks: { id: string; title: string; selectionType: string; required: boolean }[]
   interfaces: { id: string; kind: string; label: string }[]
+  firmware?: {
+    language: string
+    target: string
+    entry: string
+    mcuBlockId?: string | null
+    mcuRef?: string | null
+    pins?: { pin: string; net: string; function?: string }[]
+    assumptions?: string[]
+  }
   artifacts: { id: string; producer: string; status: string; note: string }[]
   assumptions: string[]
   gaps: DesignSpecGapView[]

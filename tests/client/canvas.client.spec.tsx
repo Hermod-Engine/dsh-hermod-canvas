@@ -87,6 +87,20 @@ const DESIGN_SPEC_VIEW = {
     { id: 'mcu', title: '主控单元', selectionType: 'compute.mcu', required: true },
   ],
   interfaces: [{ id: 'i2c', kind: 'i2c', label: 'I2C' }],
+  firmware: {
+    language: 'c',
+    target: 'esp32s3',
+    entry: 'src/main.c',
+    mcuBlockId: 'mcu',
+    mcuRef: 'U2',
+    pins: [
+      { pin: '1', net: '+3V3', function: 'power.vdd' },
+      { pin: '2', net: 'GND', function: 'power.gnd' },
+      { pin: '3', net: 'SDA', function: 'i2c.sda' },
+      { pin: '4', net: 'SCL', function: 'i2c.scl' },
+    ],
+    assumptions: [],
+  },
   artifacts: [
     { id: 'schematic', producer: 'thor', status: 'planned', note: 'KiCad schematic' },
   ],
@@ -1219,15 +1233,18 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                   passed: true,
                   library_version: 'hermod-brokkr-generate-firmware@0.1.0',
                   errors: [],
-                  evidence: [{ kind: 'files', detail: '4 files' }],
+                  evidence: [{ kind: 'files', detail: '5 files' }],
                   details: {
                     outputDir: '/tmp/hermod-design/cv_1/firmware',
                     environment: 'esp32s3',
                     target: 'esp32s3',
                     language: 'c',
                     entry: 'src/main.c',
-                    bytes: 632,
-                    pinCount: 0,
+                    template: 'espidf-main',
+                    header: 'include/hermod_board.h',
+                    mcuRef: 'U2',
+                    bytes: 2230,
+                    pinCount: 4,
                   },
                 },
                 firmwarePath: '/tmp/hermod-design/cv_1/firmware',
@@ -1236,6 +1253,14 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                   library_version: 'hermod-firmware-check@0.2.0',
                   errors: [],
                   evidence: [],
+                  pinCheck: {
+                    mcuRef: 'U2',
+                    declared: 4,
+                    matched: 4,
+                    mismatched: 0,
+                    missing: 0,
+                    unused: 0,
+                  },
                   checkedAt: '2026-12-10T05:00:00.000Z',
                 },
               },
@@ -2889,6 +2914,9 @@ describe('Hermod canvas panel', () => {
       expect(view.container.querySelector('.hermod-design-panel')?.textContent).toContain(
         'hermod-design-spec@0.1.0',
       )
+      expect(view.container.querySelector('.hermod-design-panel')?.textContent).toContain(
+        'esp32s3 · c · 4 引脚 · U2',
+      )
     })
 
     const panel = view.container.querySelector('.hermod-design-panel')!
@@ -2975,6 +3003,8 @@ describe('Hermod canvas panel', () => {
       expect(designPanel?.textContent).toContain('/tmp/hermod-design/cv_1/firmware')
       expect(designPanel?.textContent).toContain('esp32s3')
       expect(designPanel?.textContent).toContain('src/main.c')
+      expect(designPanel?.textContent).toContain('espidf-main · include/hermod_board.h')
+      expect(designPanel?.textContent).toContain('U2: 4/4 匹配')
     })
     expect(
       fake.calls.filter((call) => call.endpoint === 'canvas.design.generate').at(-1)?.payload,
