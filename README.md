@@ -4,7 +4,7 @@
 
 [English](README.md) · [中文](README.zh.md) · [Français](README.fr.md) · [Docs portal](https://hermod-engine.github.io/.github/)
 
-> Pre-release: Hermod 0.1.0 is not yet published to npm; the beta installs from local tarballs.
+> Pre-release: Hermod 0.1.0 is published on npm (`dsh-hermod@0.1.0` plus seven plugin packages); the beta can still install from local tarballs.
 
 Hermod's dedicated design canvas (DSH web client plugin). It turns "proposal → component selection → electronics → mechanics → cross-domain → reflux" into a draggable main panel: product requirements are entered through a form, while the remaining interactions center on module drag-and-drop, CCS decision cards, and a persistent proposal revision input.
 
