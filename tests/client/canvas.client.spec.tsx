@@ -99,6 +99,7 @@ const DESIGN_SPEC_VIEW = {
       { pin: '3', net: 'SDA', function: 'i2c.sda' },
       { pin: '4', net: 'SCL', function: 'i2c.scl' },
     ],
+    usb: { class: 'cdc', productName: '便携式环境监测器' },
     assumptions: [],
   },
   artifacts: [
@@ -1245,6 +1246,7 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                     mcuRef: 'U2',
                     bytes: 2230,
                     pinCount: 4,
+                    usb: { class: 'cdc', productName: '便携式环境监测器' },
                   },
                 },
                 firmwarePath: '/tmp/hermod-design/cv_1/firmware',
@@ -2915,7 +2917,7 @@ describe('Hermod canvas panel', () => {
         'hermod-design-spec@0.1.0',
       )
       expect(view.container.querySelector('.hermod-design-panel')?.textContent).toContain(
-        'esp32s3 · c · 4 引脚 · U2',
+        'esp32s3 · c · 4 引脚 · U2 · USB CDC',
       )
     })
 
@@ -3005,6 +3007,8 @@ describe('Hermod canvas panel', () => {
       expect(designPanel?.textContent).toContain('src/main.c')
       expect(designPanel?.textContent).toContain('espidf-main · include/hermod_board.h')
       expect(designPanel?.textContent).toContain('U2: 4/4 匹配')
+      expect(designPanel?.textContent).toContain('USB 描述符')
+      expect(designPanel?.textContent).toContain('CDC · 便携式环境监测器')
     })
     expect(
       fake.calls.filter((call) => call.endpoint === 'canvas.design.generate').at(-1)?.payload,

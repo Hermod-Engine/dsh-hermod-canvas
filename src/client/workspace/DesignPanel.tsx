@@ -156,6 +156,9 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                   {spec.firmware.target} · {spec.firmware.language} ·{' '}
                   {(spec.firmware.pins ?? []).length} 引脚
                   {spec.firmware.mcuRef ? ` · ${spec.firmware.mcuRef}` : ''}
+                  {spec.firmware.usb
+                    ? ` · USB ${spec.firmware.usb.class.toUpperCase()}`
+                    : ''}
                 </dd>
               </div>
             )}
@@ -351,6 +354,28 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                 </dd>
               </div>
             ) : null}
+            {(() => {
+              const detailsUsb = firmware.generation.details.usb as
+                | { class?: unknown; productName?: unknown }
+                | null
+                | undefined
+              const usb =
+                detailsUsb && typeof detailsUsb.class === 'string'
+                  ? detailsUsb
+                  : firmware.report.manifest?.usb
+              if (usb === undefined || usb === null) return null
+              return (
+                <div>
+                  <dt>USB 描述符</dt>
+                  <dd>
+                    {String(usb.class).toUpperCase()}
+                    {typeof usb.productName === 'string' && usb.productName !== ''
+                      ? ` · ${usb.productName}`
+                      : ''}
+                  </dd>
+                </div>
+              )
+            })()}
             <div>
               <dt>清单检查</dt>
               <dd>{firmware.report.passed ? 'PASS' : 'FAIL'}</dd>
