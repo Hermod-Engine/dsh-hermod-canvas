@@ -482,6 +482,26 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                 </dd>
               </div>
             ) : null}
+            {Array.isArray(enclosure.generation.details.vents) ? (
+              <div>
+                <dt>通风槽</dt>
+                <dd>
+                  {enclosure.generation.details.vents.length === 0
+                    ? '0'
+                    : (() => {
+                        const vents = enclosure.generation.details.vents as {
+                          edge?: string
+                          widthMm?: number
+                          heightMm?: number
+                        }[]
+                        const edges = [...new Set(vents.map((vent) => vent.edge ?? '?'))].join(
+                          '/',
+                        )
+                        return `${vents.length} · ${edges} ${vents[0]?.widthMm ?? '—'}×${vents[0]?.heightMm ?? '—'} mm`
+                      })()}
+                </dd>
+              </div>
+            ) : null}
             {typeof enclosure.generation.details.fitsEnvelope === 'boolean' ? (
               <div>
                 <dt>包络适配</dt>
