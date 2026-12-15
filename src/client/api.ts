@@ -822,6 +822,7 @@ export interface DesignSpecView {
     mcuRef?: string | null
     pins?: { pin: string; net: string; function?: string }[]
     usb?: { class: 'cdc' | 'hid'; productName?: string } | null
+    i2cDevices?: { blockId: string; kind: string; address: number }[]
     assumptions?: string[]
   }
   artifacts: { id: string; producer: string; status: string; note: string }[]
@@ -911,6 +912,7 @@ export interface FirmwareManifest {
   mcuRef?: string
   pins?: FirmwarePin[]
   usb?: FirmwareUsb
+  i2cDevices?: { blockId: string; kind: string; address: number }[]
 }
 
 export interface FirmwarePinCheck {

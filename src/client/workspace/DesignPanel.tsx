@@ -159,6 +159,9 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                   {spec.firmware.usb
                     ? ` · USB ${spec.firmware.usb.class.toUpperCase()}`
                     : ''}
+                  {(spec.firmware.i2cDevices ?? []).length > 0
+                    ? ` · ${(spec.firmware.i2cDevices ?? []).length} I²C 设备`
+                    : ''}
                 </dd>
               </div>
             )}
@@ -372,6 +375,33 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                     {typeof usb.productName === 'string' && usb.productName !== ''
                       ? ` · ${usb.productName}`
                       : ''}
+                  </dd>
+                </div>
+              )
+            })()}
+            {(() => {
+              const raw = firmware.generation.details.i2cDevices
+              const devices =
+                Array.isArray(raw)
+                  ? raw.filter(
+                      (item): item is { kind: string; address: number } =>
+                        typeof item === 'object' &&
+                        item !== null &&
+                        typeof (item as { kind?: unknown }).kind === 'string' &&
+                        typeof (item as { address?: unknown }).address === 'number',
+                    )
+                  : firmware.report.manifest?.i2cDevices
+              if (devices === undefined || devices.length === 0) return null
+              return (
+                <div>
+                  <dt>I²C 设备</dt>
+                  <dd>
+                    {devices
+                      .map(
+                        (device) =>
+                          `${device.kind}@0x${device.address.toString(16).padStart(2, '0')}`,
+                      )
+                      .join(' · ')}
                   </dd>
                 </div>
               )
