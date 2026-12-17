@@ -367,6 +367,23 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                   ? detailsUsb
                   : firmware.report.manifest?.usb
               if (usb === undefined || usb === null) return null
+              const record = firmware.generation.details.usbDescriptor as
+                | {
+                    kind?: unknown
+                    baud?: unknown
+                    dataBits?: unknown
+                    parity?: unknown
+                    stopBits?: unknown
+                    reportBytes?: unknown
+                    descriptorLength?: unknown
+                  }
+                | undefined
+              const detail =
+                record?.kind === 'cdc' && typeof record.baud === 'number'
+                  ? ` · ${record.baud} ${String(record.dataBits ?? 8)}${String(record.parity ?? 'N')}${String(record.stopBits ?? 1)}`
+                  : record?.kind === 'hid'
+                    ? ` · HID ${String(record.reportBytes ?? '—')} B 报告 / ${String(record.descriptorLength ?? '—')} B 描述符`
+                    : ''
               return (
                 <div>
                   <dt>USB 描述符</dt>
@@ -375,6 +392,7 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                     {typeof usb.productName === 'string' && usb.productName !== ''
                       ? ` · ${usb.productName}`
                       : ''}
+                    {detail}
                   </dd>
                 </div>
               )

@@ -1248,6 +1248,14 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                     bytes: 2230,
                     pinCount: 4,
                     usb: { class: 'cdc', productName: '便携式环境监测器' },
+                    descriptorHeader: 'include/hermod_usb_descriptor.h',
+                    usbDescriptor: {
+                      kind: 'cdc',
+                      baud: 115200,
+                      dataBits: 8,
+                      parity: 'N',
+                      stopBits: 1,
+                    },
                     i2cDevices: [
                       { blockId: 'sensor-temperature', kind: 'temperature', address: 0x48 },
                     ],
@@ -3020,6 +3028,7 @@ describe('Hermod canvas panel', () => {
       expect(designPanel?.textContent).toContain('U2: 4/4 匹配')
       expect(designPanel?.textContent).toContain('USB 描述符')
       expect(designPanel?.textContent).toContain('CDC · 便携式环境监测器')
+      expect(designPanel?.textContent).toContain('115200 8N1')
       expect(designPanel?.textContent).toContain('I²C 设备')
       expect(designPanel?.textContent).toContain('temperature@0x48')
     })
