@@ -520,6 +520,23 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                 </dd>
               </div>
             ) : null}
+            {(() => {
+              const lid = enclosure.generation.details.lid as
+                | { path?: unknown; thicknessMm?: unknown; bytes?: unknown }
+                | null
+                | undefined
+              if (lid === undefined || lid === null || typeof lid.path !== 'string') return null
+              return (
+                <div>
+                  <dt>顶盖</dt>
+                  <dd>
+                    {lid.path}
+                    {typeof lid.thicknessMm === 'number' ? ` · ${lid.thicknessMm} mm` : ''}
+                    {typeof lid.bytes === 'number' ? ` · ${lid.bytes} B` : ''}
+                  </dd>
+                </div>
+              )
+            })()}
             {typeof enclosure.generation.details.fitsEnvelope === 'boolean' ? (
               <div>
                 <dt>包络适配</dt>
