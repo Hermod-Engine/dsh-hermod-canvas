@@ -1342,6 +1342,8 @@ function makeRpc(canvas: CanvasSnapshot, workspace: typeof WORKSPACE = WORKSPACE
                       path: '/tmp/hermod-design/cv_1/enclosure-lid.step',
                       thicknessMm: 2,
                       bytes: 12345,
+                      vents: true,
+                      ventCount: 18,
                     },
                     fitsEnvelope: true,
                     bytes: 45592,
@@ -3011,7 +3013,7 @@ describe('Hermod canvas panel', () => {
       expect(designPanel?.textContent).toContain('通风槽')
       expect(designPanel?.textContent).toContain('2 · left/right 2×6.52 mm')
       expect(designPanel?.textContent).toContain('顶盖')
-      expect(designPanel?.textContent).toContain('/tmp/hermod-design/cv_1/enclosure-lid.step · 2 mm · 12345 B')
+      expect(designPanel?.textContent).toContain('/tmp/hermod-design/cv_1/enclosure-lid.step · 2 mm · 18 通风槽 · 12345 B')
       expect(designPanel?.textContent).toContain('45592')
     })
     expect(

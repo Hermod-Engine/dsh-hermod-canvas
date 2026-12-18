@@ -522,7 +522,7 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
             ) : null}
             {(() => {
               const lid = enclosure.generation.details.lid as
-                | { path?: unknown; thicknessMm?: unknown; bytes?: unknown }
+                | { path?: unknown; thicknessMm?: unknown; bytes?: unknown; ventCount?: unknown }
                 | null
                 | undefined
               if (lid === undefined || lid === null || typeof lid.path !== 'string') return null
@@ -532,6 +532,9 @@ export function DesignPanel({ controller }: { controller: DesignController }) {
                   <dd>
                     {lid.path}
                     {typeof lid.thicknessMm === 'number' ? ` · ${lid.thicknessMm} mm` : ''}
+                    {typeof lid.ventCount === 'number' && lid.ventCount > 0
+                      ? ` · ${lid.ventCount} 通风槽`
+                      : ''}
                     {typeof lid.bytes === 'number' ? ` · ${lid.bytes} B` : ''}
                   </dd>
                 </div>
